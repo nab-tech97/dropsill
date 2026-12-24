@@ -86,10 +86,10 @@ pub fn merge(parts: &[Part], k: &Control) -> Result<Vec<u8>, EngineError> {
     r
 }
 
-type Targets = HashMap<Vec<u8>, QPdfObject>;
+pub(crate) type Targets = HashMap<Vec<u8>, QPdfObject>;
 
 /// Link targets written as names. The same name in two PDFs can point to different pages.
-fn named_targets(root: &QPdfDictionary) -> Targets {
+pub(crate) fn named_targets(root: &QPdfDictionary) -> Targets {
     let mut t = Targets::new();
     if let Some(d) = dict(root.get("/Dests")) {
         for n in d.keys() {
@@ -115,7 +115,7 @@ fn named_targets(root: &QPdfDictionary) -> Targets {
 }
 
 /// Replace named targets with the actual page
-fn resolve(d: &QPdfDictionary, t: &Targets) {
+pub(crate) fn resolve(d: &QPdfDictionary, t: &Targets) {
     let replace = |d: &QPdfDictionary, k: &str| {
         let Some(o) = d.get(k) else { return };
         let n = match o.get_type() {
@@ -131,11 +131,12 @@ fn resolve(d: &QPdfDictionary, t: &Targets) {
     replace(d, "/Dest");
     if let Some(a) = dict(d.get("/A")).filter(|a| name(a, "/S").as_deref() == Some("/GoTo")) {
         replace(&a, "/D");
+        a.remove("/SD"); // points into the old document structure
     }
 }
 
 /// Every bookmark, with a guard against lists that loop
-fn walk_outline(root: &QPdfDictionary, t: &Targets) {
+pub(crate) fn walk_outline(root: &QPdfDictionary, t: &Targets) {
     let (mut queue, mut seen) = (vec![root.get("/First")], HashSet::new());
     while let Some(o) = queue.pop() {
         let Some(d) = dict(o) else { continue };
@@ -173,7 +174,7 @@ fn make_chapter(p: &QPdf, outline: Option<&QPdfDictionary>, first: &QPdfDictiona
     b
 }
 
-fn link(p: &QPdf, root: &QPdfDictionary, chapters: &[QPdfDictionary]) {
+pub(crate) fn link(p: &QPdf, root: &QPdfDictionary, chapters: &[QPdfDictionary]) {
     for (i, b) in chapters.iter().enumerate() {
         b.set("/Parent", root);
         if i > 0 {
@@ -227,17 +228,17 @@ fn merge_fonts(p: &QPdf, to: &QPdfDictionary, from: Option<QPdfDictionary>) {
 }
 
 /// Layers that were hidden in the source file must stay hidden
-struct Layers {
+pub(crate) struct Layers {
     all: QPdfArray,
     off: QPdfArray,
     order: QPdfArray,
 }
 
 impl Layers {
-    fn copy(p: &QPdf) -> Layers {
+    pub(crate) fn copy(p: &QPdf) -> Layers {
         Layers { all: p.new_array(), off: p.new_array(), order: p.new_array() }
     }
-    fn add(&self, p: &QPdf, root: &QPdfDictionary) {
+    pub(crate) fn add(&self, p: &QPdf, root: &QPdfDictionary) {
         let Some(o) = dict(root.get("/OCProperties")) else { return };
         let all: Vec<_> = array(o.get("/OCGs")).unwrap_or_default().into_iter().filter(|o| o.is_indirect()).collect();
         let d = dict(o.get("/D"));
@@ -253,7 +254,7 @@ impl Layers {
             self.order.push(&copy);
         }
     }
-    fn attach(self, p: &QPdf, root: &QPdfDictionary) {
+    pub(crate) fn attach(self, p: &QPdf, root: &QPdfDictionary) {
         if self.all.is_empty() {
             return;
         }

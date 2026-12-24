@@ -96,7 +96,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(jobs::Desk::default())
         .invoke_handler(tauri::generate_handler![
-            jobs::ready, jobs::open, jobs::compress, jobs::list, jobs::merge, jobs::save, jobs::cancel, jobs::folder, jobs::drag_out,
+            jobs::ready, jobs::open, jobs::compress, jobs::list, jobs::merge, jobs::leaves, jobs::picture, jobs::split, jobs::save, jobs::cancel, jobs::folder, jobs::drag_out,
             jobs::area, jobs::typing, jobs::hide, jobs::pickfile, jobs::autostart
         ])
         .setup(|app| {

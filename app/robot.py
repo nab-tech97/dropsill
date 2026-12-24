@@ -143,7 +143,22 @@ def test_merge():
     d = pick_up('idcard.pdf'); time.sleep(.5); check('List panel stays in place while dragging another PDF', 'AREA tab' not in log_text()[d:] and owned_by_widget(p[0]+150, p[1]+30)); move(p[0]+150, p[1]+150, 25); time.sleep(.3); snap('74_adding', True); d = len(log_text()); release(); time.sleep(1); p = area('panel', d); snap('75_added')
     d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); f = wait_for(r'SAVED (.+)', d); time.sleep(.7); snap('76_merge_result'); f = Path(f.strip()) if f else None; l = widths(f) if f else []
     check('Merging 4 PDFs, in the order of the dragged rows', l == [320, 321, 322, 300, 310, 311, 330], f'{f and f.name} {l}'); check('All four originals are still there', len(list(F.glob('*.pdf'))) == 5); close_panel()
-    p = to_panel(pick_up('idcard.pdf')); move(p[0]+150, p[1]+p[3]-46, 12); d = len(log_text()); release(); time.sleep(1); p = area('panel', d); snap('77_one'); click(p[0]+p[2]-27, p[1]+27); time.sleep(.5); d = pick_up('idcard.pdf'); check('After closing the list the tab appears as usual', bool(area('tab', d, 5))); U.keybd_event(27, 1, 0, 0); time.sleep(.07); U.keybd_event(27, 1, 2, 0); time.sleep(.2); release()
+    p = to_panel(pick_up('idcard.pdf')); move(p[0]+75, p[1]+p[3]-46, 12); d = len(log_text()); release(); time.sleep(1); p = area('panel', d); snap('77_one'); click(p[0]+p[2]-27, p[1]+27); time.sleep(.5); d = pick_up('idcard.pdf'); check('After closing the list the tab appears as usual', bool(area('tab', d, 5))); U.keybd_event(27, 1, 0, 0); time.sleep(.07); U.keybd_event(27, 1, 2, 0); time.sleep(.2); release()
+def test_split():
+    F = WORK.parent/'split-test'; F.mkdir(exist_ok=True); w = PdfWriter(clone_from=WORK/'letter.pdf')
+    for i, h in enumerate(w.pages): h.mediabox.right = 590+i
+    w.write(F/'report.pdf'); before = (F/'report.pdf').read_bytes(); widths = lambda f: [int(h.mediabox.width) for h in PdfReader(f).pages]
+    for x in Desktop(backend='uia').windows(class_name='CabinetWClass'): U.PostMessageW(W.HWND(x.handle), 0x10, 0, 0)
+    time.sleep(2); subprocess.Popen(['explorer.exe', str(F)]); time.sleep(4)
+    def open_split(n): p = to_panel(pick_up('report.pdf')); move(p[0]+228, p[1]+p[3]-46, 12); time.sleep(.25); snap(n); d = len(log_text()); release(); time.sleep(2); return area('panel', d)
+    p = open_split('78_split_pick'); snap('78b_pages')
+    for c in (0x31, 0xBD, 0x33): U.keybd_event(c, 0, 0, 0); U.keybd_event(c, 0, 2, 0); time.sleep(.08)
+    time.sleep(.3); click(p[0]+152, p[1]+130); time.sleep(.3); snap('78c_picked'); d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); f = wait_for(r'SAVED (.+)', d); time.sleep(.7); snap('78d_split_result'); f = Path(f.strip()) if f else None
+    check('Typing 1-3 and clicking page 2 away extracts pages 1 and 3', bool(f) and f.name == 'report pages 1, 3.pdf' and widths(f) == [590, 592], f and f.name)
+    check('The extracted copy only carries its own pages', bool(f) and f.stat().st_size < len(before)*.6, f and f'{len(before)//1000} KB to {f.stat().st_size//1000} KB'); close_panel()
+    p = open_split('79_again'); click(p[0]+p[2]-41, p[1]+p[3]-98); time.sleep(.4); snap('79b_each'); d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); f = wait_for(r'SAVED (.+)', d); time.sleep(.7); snap('79c_each_result', True); v = sorted(Path(f.strip()).glob('*')) if f else []
+    check('One file per page goes into a new folder', [a.name for a in v] == [f'report page {i}.pdf' for i in range(1, 5)] and [widths(a) for a in v] == [[590], [591], [592], [593]], str([a.name for a in v]))
+    check('The split original is unchanged', (F/'report.pdf').read_bytes() == before); close_panel()
 def test_idle():
     ps = [q for p in widget_pids() for q in [psutil.Process(p), *psutil.Process(p).children(recursive=True)]]; [q.cpu_percent() for q in ps]; time.sleep(6)
     c = sum(q.cpu_percent() for q in ps); core = psutil.Process(min(widget_pids())); m = sum(q.memory_info().private for q in ps)/1e6
@@ -184,7 +199,7 @@ b = run(test_main, True)
 if b: run(test_drag_out, b)
 for f in (test_not_a_pdf, test_esc, test_move, test_limit): run(f)
 run(test_error, 'locked.pdf', 'locked'); run(test_error, 'damaged.pdf', 'damaged')
-theme(False); run(test_main, False); run(close_panel); run(test_many); run(test_images); run(test_merge); run(test_idle); run(test_language)
+theme(False); run(test_main, False); run(close_panel); run(test_many); run(test_images); run(test_merge); run(test_split); run(test_idle); run(test_language)
 check('The program never stopped', app.poll() is None, str(app.poll())); app.terminate(); print('LOG', log_text()[-3000:])
 for f in sorted(RESULTS.glob('*.png')):
     im = Image.open(f); q = 60 if im.width > 500 else 88; b = io.BytesIO(); im.save(b, 'JPEG', quality=q); print(f'IMAGE {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)

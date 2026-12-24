@@ -1,7 +1,7 @@
-//! Commands called by the interface: open PDFs and images, shrink, merge, save, and drag the result out.
+//! Commands called by the interface: open PDFs and images, shrink, merge, split, save, and drag the result out.
 use crate::{log, lang::pick, screen};
 use base64::Engine;
-use engine::{AnyFile, Photo, EngineError, Control, Mode, Status};
+use engine::{AnyFile, Photo, Preview, EngineError, Control, Mode, Status};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -32,6 +32,8 @@ pub struct Desk {
     /// Results waiting for the user's approval before they are written
     pending: Mutex<Vec<Pending>>,
     outputs: Mutex<Vec<PathBuf>>,
+    /// The PDF whose pages are being picked
+    preview: Mutex<Option<Arc<Preview>>>,
     cancel: Mutex<Arc<AtomicBool>>,
     turn: AtomicU64,
     busy: AtomicU32,
@@ -48,6 +50,8 @@ pub struct Outcome {
     sample: Option<String>,
     note: Option<String>,
     pages: Option<usize>,
+    /// The new folder, when every page became a file of its own
+    folder: Option<String>,
 }
 
 pub fn is_busy(app: &AppHandle) -> bool {
@@ -228,7 +232,7 @@ pub async fn compress(app: AppHandle, mode: String, kb: f64) -> Result<Outcome, 
     let unchanged = v.iter().filter(|j| j.h.status == Status::AlreadySmall).count();
     let missed = v.iter().any(|j| j.h.status == Status::LimitMissed);
     let blurry = v.iter().find(|j| j.h.hard_to_read);
-    let mut r = Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note: None, pages: None };
+    let mut r = Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note: None, pages: None, folder: None };
     if n > 0 {
         r.note = note(&v, desk.skipped.load(SeqCst));
         *desk.outputs.lock().unwrap() = written;
@@ -301,7 +305,7 @@ pub async fn save(app: AppHandle) -> Result<Outcome, String> {
     .await?;
     let file = write.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().into()).collect();
     *desk.outputs.lock().unwrap() = write;
-    Ok(Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note: convert, pages: None })
+    Ok(Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note: convert, pages: None, folder: None })
 }
 
 /// Content of the merge list: page count of each PDF, or why it cannot be used
@@ -349,7 +353,115 @@ pub async fn merge(app: AppHandle, paths: Vec<PathBuf>) -> Result<Outcome, Strin
     .await?;
     let file = vec![p.file_name().unwrap_or_default().to_string_lossy().into()];
     *desk.outputs.lock().unwrap() = vec![p];
-    Ok(Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note: None, pages: Some(pages) })
+    Ok(Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note: None, pages: Some(pages), folder: None })
+}
+
+/// Page count of one PDF; its page pictures can be asked for afterwards
+#[tauri::command]
+pub async fn leaves(app: AppHandle, path: PathBuf) -> Result<Value, String> {
+    let desk = app.state::<Desk>();
+    let cancel = desk.new_cancel(); // stop size estimates that are still running
+    let (preview, info) = background(move || {
+        let b = std::fs::read(&path).map_err(|_| "damaged")?;
+        let (n, signed) = engine::inspect(&b).map_err(code)?;
+        // Without pictures the pages can still be picked by number
+        let preview = big_stack(move || Preview::open(b)).flatten().filter(|p| p.pages() == n);
+        Ok((preview, json!({ "pages": n, "signed": signed })))
+    })
+    .await?;
+    if cancel.load(SeqCst) {
+        return Err("cancel".into());
+    }
+    *desk.preview.lock().unwrap() = preview.map(Arc::new);
+    Ok(info)
+}
+
+#[tauri::command]
+pub async fn picture(app: AppHandle, page: usize) -> Result<String, String> {
+    let p = app.state::<Desk>().preview.lock().unwrap().clone().ok_or("gone")?;
+    background(move || big_stack(move || p.jpeg(page - 1, 168)).flatten().map(image_url).ok_or("damaged".into())).await
+}
+
+/// Oddly nested PDFs need more room than a normal thread has
+fn big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    std::thread::Builder::new().stack_size(32 << 20).spawn(f).ok()?.join().ok()
+}
+
+/// "1-3, 5"
+fn ranges(pages: &[usize]) -> Vec<String> {
+    pages.chunk_by(|a, b| a + 1 == *b).map(|c| if c.len() > 1 { format!("{}-{}", c[0], c[c.len() - 1]) } else { c[0].to_string() }).collect()
+}
+
+/// Copy pages (counted from 1) into one PDF, or each into its own PDF in a new folder
+#[tauri::command]
+pub async fn split(app: AppHandle, path: PathBuf, pages: Vec<usize>, each: bool) -> Result<Outcome, String> {
+    let desk = app.state::<Desk>();
+    let cancel = desk.new_cancel();
+    desk.busy.fetch_add(1, SeqCst);
+    let guard = BusyGuard(app.clone());
+    let a = app.clone();
+    let n = pages.len();
+    let (write, after, before, folder) = background(move || {
+        let _guard = guard;
+        let b = std::fs::read(&path).map_err(|_| "damaged")?;
+        let index: Vec<_> = pages.iter().map(|p| p.saturating_sub(1)).collect();
+        let word = |n: usize| if n == 1 { pick("page", "halaman") } else { pick("pages", "halaman") };
+        let advance = |p: f32| drop(a.emit("progress", p));
+        if !each || n < 2 {
+            let data = engine::extract(&b, &index, &Control { progress: &advance, cancel: &cancel }).map_err(code)?;
+            if cancel.load(SeqCst) {
+                return Err("cancel".into());
+            }
+            let r = ranges(&pages);
+            let suffix = if r.len() > 3 { word(n).to_string() } else { format!("{} {}", word(n), r.join(", ")) };
+            return Ok((vec![write_copy(&a, &path, &suffix, "pdf", &data)?], data.len(), b.len(), None));
+        }
+        let name = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let folder = new_folder(&a, &path, &format!("{name} {}", word(n)))?;
+        let digits = pages.iter().max().map_or(1, |m| m.to_string().len());
+        let (mut write, mut after) = (vec![], 0);
+        let r = (|| {
+            for (i, p) in index.iter().enumerate() {
+                let data = engine::extract(&b, &[*p], &Control { progress: &|_| {}, cancel: &cancel }).map_err(code)?;
+                if cancel.load(SeqCst) {
+                    return Err("cancel".to_string());
+                }
+                let f = folder.join(format!("{name} {} {:0digits$}.pdf", word(1), p + 1));
+                write.push(f.clone());
+                std::fs::write(&f, &data).map_err(|_| "save")?;
+                after += data.len();
+                advance((i + 1) as f32 / n as f32);
+            }
+            Ok(())
+        })();
+        if let Err(e) = r {
+            // Only what we just made ourselves; the folder goes only when it is empty
+            write.iter().for_each(|f| drop(std::fs::remove_file(f)));
+            let _ = std::fs::remove_dir(&folder);
+            return Err(e);
+        }
+        log(format!("SAVED {}", folder.display()));
+        Ok((write, after, b.len(), Some(folder.file_name().unwrap_or_default().to_string_lossy().into())))
+    })
+    .await?;
+    let file = write.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().into()).collect();
+    *desk.outputs.lock().unwrap() = write;
+    Ok(Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note: None, pages: Some(n), folder })
+}
+
+/// A new folder next to the original, or in Downloads if that place is read-only
+fn new_folder(app: &AppHandle, original: &Path, name: &str) -> Result<PathBuf, String> {
+    for f in [original.parent().map(Path::to_path_buf), app.path().download_dir().ok()].into_iter().flatten() {
+        for i in 1..1000 {
+            let p = f.join(if i == 1 { name.to_string() } else { format!("{name} ({i})") });
+            match std::fs::create_dir(&p) {
+                Ok(()) => return Ok(p),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(_) => break,
+            }
+        }
+    }
+    Err("save".into())
 }
 
 /// Write next to the original, or in Downloads if that folder is read-only. Never overwrites a file.
@@ -393,6 +505,7 @@ pub fn hide(app: AppHandle, desk: State<Desk>) {
     desk.turn.store(0, SeqCst);
     desk.files.lock().unwrap().clear();
     desk.pending.lock().unwrap().clear();
+    *desk.preview.lock().unwrap() = None;
     log("HIDDEN");
 }
 

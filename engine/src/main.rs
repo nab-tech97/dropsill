@@ -1,4 +1,5 @@
-//! Command line tool to test the engine: engine merge out.pdf a.pdf b.pdf ..., or engine in out <small|balanced|sharp|KB>
+//! Command line tool to test the engine: engine merge out.pdf a.pdf b.pdf ..., engine split in.pdf out.pdf 1 2 5,
+//! engine preview in.pdf outdir, or engine in out <small|balanced|sharp|KB>
 use engine::{AnyFile, Control, Mode};
 use std::{sync::atomic::AtomicBool, time::Instant};
 
@@ -15,6 +16,30 @@ fn main() {
             Err(e) => println!("ERROR|{e:?}"),
         }
         return;
+    }
+    if a[1] == "split" {
+        let pages: Vec<usize> = a[4..].iter().map(|n| n.parse::<usize>().unwrap() - 1).collect();
+        let (t, cancel, b) = (Instant::now(), AtomicBool::new(false), std::fs::read(&a[2]).unwrap());
+        return match engine::extract(&b, &pages, &Control { progress: &|_| {}, cancel: &cancel }) {
+            Ok(d) => {
+                println!("Done|{} bytes|{} ms", d.len(), t.elapsed().as_millis());
+                std::fs::write(&a[3], d).unwrap()
+            }
+            Err(e) => println!("ERROR|{e:?}"),
+        };
+    }
+    if a[1] == "preview" {
+        let t = Instant::now();
+        let Some(p) = engine::Preview::open(std::fs::read(&a[2]).unwrap()) else { return println!("ERROR|preview") };
+        for i in 0..p.pages().min(12) {
+            let tt = Instant::now();
+            match p.jpeg(i, 160) {
+                Some(j) => std::fs::write(format!("{}/{}.jpg", a[3], i + 1), j).unwrap(),
+                None => println!("no picture of page {}", i + 1),
+            }
+            println!("page {} {} ms", i + 1, tt.elapsed().as_millis());
+        }
+        return println!("Done|{} pages|{} ms", p.pages(), t.elapsed().as_millis());
     }
     let mode = match a[3].as_str() {
         "small" => Mode::Small,

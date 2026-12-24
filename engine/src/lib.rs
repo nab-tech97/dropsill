@@ -1,11 +1,15 @@
-//! Compresses PDFs and images on the user's own computer. In a PDF only the images shrink; text and lines are untouched.
+//! Compresses, merges and splits PDFs, and compresses images, on the user's own computer. In a PDF only the images shrink; text and lines are untouched.
 mod photo;
 mod merge;
 mod pixels;
 mod content;
+mod split;
+mod preview;
 
 pub use photo::{Format, Photo};
 pub use merge::{merge, inspect, Part};
+pub use split::extract;
+pub use preview::Preview;
 use pixels::{inflate, deflate, Source};
 use qpdf::{ObjectStreamMode, QPdf, QPdfDictionary, QPdfObject, QPdfObjectLike, QPdfObjectType as Kind, QPdfStream, StreamDecodeLevel};
 use rayon::prelude::*;

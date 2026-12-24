@@ -1,0 +1,1 @@
+{ "identifier": "utama", "windows": ["widget"], "permissions": ["core:event:default", "core:webview:default"] }

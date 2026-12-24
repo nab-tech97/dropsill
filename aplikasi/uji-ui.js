@@ -1,0 +1,55 @@
+// Uji antarmuka di Chromium dengan jembatan tiruan: node uji-ui.js KELUARAN
+const { chromium } = require('playwright'), path = require('path'), OUT = process.argv[2];
+(async () => {
+  const b = await chromium.launch(); let gagal = 0;
+  const cek = (n, ok, x = '') => { if (!ok) gagal++; console.log(ok ? 'LULUS' : 'GAGAL', n, x); };
+  await Promise.all(['dark', 'light'].map(async tema => {
+    const p = await b.newPage({ viewport: { width: 384, height: 560 }, deviceScaleFactor: 2, colorScheme: tema });
+    p.on('pageerror', e => cek('galat halaman', false, e.message));
+    await p.addInitScript(() => {
+      const L = {}; window.P = []; window.kirim = (n, d) => L[n]({ payload: d }); window.jawab = {};
+      window.__TAURI__ = { core: { invoke: async (n, a) => { P.push([n, a]); const j = jawab[n]; if (j === undefined) return; const v = typeof j === 'function' ? await j(a) : j; if (v?.galat) throw v.galat; return v; } },
+        event: { listen: (n, f) => { L[n] = f; } }, webview: { getCurrentWebview: () => ({ onDragDropEvent: f => { L.dd = f; } }) } };
+    });
+    await p.goto('file://' + path.resolve(__dirname, 'ui/index.html'));
+    const latar = tema === 'dark' ? 'linear-gradient(120deg,#16204A,#4A6BE0,#3B2A5C)' : 'repeating-linear-gradient(0deg,#fff 0 20px,#bcc4d6 20px 26px)';
+    await p.addStyleTag({ content: `html{background:${latar}!important}` });
+    const foto = async n => { await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/${n}-${tema}.png` }); };
+    const k = (f, a) => p.evaluate(f, a), klik = s => p.click(s);
+    const gambar = await k(() => { const c = document.createElement('canvas'); c.width = 48; c.height = 70; const g = c.getContext('2d'); g.fillStyle = '#4A6BE0'; g.fillRect(0, 0, 48, 70); g.fillStyle = '#E4775F'; g.fillRect(20, 30, 28, 20); return c.toDataURL(); });
+    const S = { jalur: ['C:\\a\\Berkas-lamaran.pdf'], nama: 'Berkas-lamaran', total: 8.4e6, gambar, polos: false };
+    const mulai = () => k(s => kirim('seret-mulai', s), S), dd = (type, x, y) => k(d => kirim('dd', d), { type, position: { x: x * 2, y: y * 2 } });
+    await k(() => { jawab.buka = async a => { for (const [m, u] of [['kecil', 7e5], ['seimbang', 1.6e6], ['tajam', 4.2e6]]) kirim('taksir', { giliran: a.giliran, mode: m, ukuran: u }); return { n: 1, nama: 'Berkas-lamaran', total: 8.4e6, siap: true }; };
+      jawab.kompres = () => new Promise(r => { window.jadi = r; }); });
+    await mulai(); await foto('1-tab');
+    await dd('over', 350, 280); await foto('2-pilih'); cek('taksiran tampil', (await p.innerText('[data-mode=kecil]')).includes('sekitar 700 KB'));
+    const r = await p.locator('[data-mode=kecil]').boundingBox(); await dd('over', r.x + 40, r.y + 40); await foto('3-sorot');
+    cek('sorotan ikut kursor', await p.locator('.kotak.aktif').getAttribute('data-mode') === 'kecil');
+    await dd('leave', 0, 0); await p.waitForTimeout(250); cek('kembali ke tab saat menjauh', await p.isVisible('#tab'));
+    await dd('over', 350, 280); await dd('drop', r.x + 40, r.y + 40); await k(() => { kirim('seret-selesai'); kirim('progres', .6); }); await foto('4-proses');
+    cek('lepas di kotak langsung bekerja', await k(() => P.some(x => x[0] === 'kompres' && x[1].mode === 'kecil')));
+    await k(() => jadi({ status: 'hasil', baru: 962000, lama: 8.4e6, file: ['Berkas-lamaran kecil.pdf'] })); await foto('5-hasil');
+    await p.waitForTimeout(400); cek('hasil tidak ikut tertutup', await p.isVisible('#keluar'));
+    await p.hover('#keluar'); await p.mouse.down(); await p.mouse.move(100, 200, { steps: 4 }); await p.mouse.up(); cek('seret keluar terpanggil sekali', await k(() => P.filter(x => x[0] === 'seret_keluar').length === 1));
+    await klik('[data-aksi=ulangi]'); await klik('[data-mode=batas]'); await foto('6-batas');
+    cek('izin mengetik dinyalakan', await k(() => P.filter(x => x[0] === 'ketik').at(-1)[1].boleh));
+    await p.fill('#lain', '200'); await p.keyboard.press('Enter'); cek('ketikan dipakai', await k(() => P.at(-1)[1].kb === 200 || P.some(x => x[1]?.kb === 200)));
+    await k(g => jadi({ status: 'sulit', baru: 195000, lama: 8.4e6, file: [], saran: 1e6, contoh: g }), gambar); await foto('7-sulit');
+    await klik('.utama'); cek('saran dipakai', await k(() => P.filter(x => x[0] === 'kompres').at(-1)[1].kb === 1000));
+    await k(() => jadi({ status: 'mentok', baru: 306000, lama: 8.4e6, file: [], berubah: true })); await foto('8-mentok');
+    await k(() => { jawab.simpan = { status: 'hasil', baru: 306000, lama: 8.4e6, file: ['x.pdf'] }; }); await klik('.utama'); cek('simpan', await p.isVisible('#keluar'));
+    await klik('.tutup'); cek('tutup', await p.isHidden('#panel'));
+    // batal di tengah jalan, lalu jawaban lama tidak boleh muncul
+    await mulai(); await dd('drop', 350, 280); await klik('[data-mode=tajam]'); await klik('[data-aksi=batal]'); await k(() => jadi({ status: 'hasil', baru: 1, lama: 2, file: ['y'] })); await p.waitForTimeout(50);
+    cek('batal kembali ke pilihan', await p.isVisible('[data-mode=tajam]')); await klik('.tutup');
+    await mulai(); await k(() => kirim('seret-selesai')); await p.waitForTimeout(650); cek('tab hilang kalau dilepas di tempat lain', await p.isHidden('#tab'));
+    await k(() => { jawab.buka = { galat: 'sandi' }; }); await mulai(); await dd('over', 350, 280); await p.waitForTimeout(50); await dd('drop', 350, 280); await foto('9-sandi'); cek('PDF terkunci dijelaskan', (await p.innerText('#badan')).includes('dikunci'));
+    // file besar: dilepas sebelum selesai dibaca
+    await klik('.tutup'); await k(() => { jawab.buka = () => new Promise(r => { window.dibuka = r; }); }); await mulai(); await dd('over', 350, 280); await dd('drop', r.x + 40, r.y + 40); const n = await k(() => P.filter(x => x[0] === 'kompres').length);
+    await k(() => dibuka({ n: 1, nama: 'Besar', total: 9e8, siap: true })); await p.waitForTimeout(50); cek('menunggu file besar lalu jalan', await k(n => P.filter(x => x[0] === 'kompres').length === n + 1, n)); await klik('[data-aksi=batal]'); await klik('.tutup');
+    await k(g => kirim('awal', { otomatis: false, gambar: g }), gambar); await foto('10-awal');
+    await klik('.tutup'); await k(s => kirim('dipilih', { ...s, nama: 'Nama file yang sangat panjang sekali untuk panel kecil.<b>', polos: true }), S); await foto('11-panjang');
+    cek('nama panjang tidak melebar', await k(() => badan.scrollWidth <= badan.clientWidth));
+  }));
+  await b.close(); process.exit(gagal ? 1 : 0);
+})();

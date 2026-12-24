@@ -4,3 +4,7 @@ uji/seret/hasil/
 __pycache__/
 *.exe
 uji/kaca/hasil/
+target/
+aplikasi/hasil/
+aplikasi/widget.log
+aplikasi/gen/

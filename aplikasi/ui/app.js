@@ -188,7 +188,7 @@ function seret({ payload: e }) {
     if (k.layar !== 'pilih' || !k.menyeret || k.dilepas) return;
     sorot(null); clearTimeout(tunda);
     tunda = setTimeout(() => { if (k.menyeret && !k.dilepas) tampil('tab'); }, 180);
-  } else if (e.type === 'drop' && k.jalur) {
+  } else if (e.type === 'drop' && k.jalur && !k.dilepas) {
     clearTimeout(tunda);
     const m = kotakDi(e.position);
     k.dilepas = true; k.menyeret = false; k.sorot = null;
@@ -255,5 +255,7 @@ T.event.listen('dipilih', ({ payload: p }) => {
   Object.assign(k, { dilepas: true, jalur: p.jalur, file: { n: p.jalur.length, nama: p.nama, total: p.total, siap: false } });
   latar(p.gambar, p.polos); tampil('pilih'); buka(p.jalur);
 });
-T.webview.getCurrentWebview().onDragDropEvent(seret);
+T.event.listen('seret-gerak', seret);
+// File yang jatuh langsung ke halaman jangan sampai dibuka di sini
+for (const n of ['dragover', 'drop']) addEventListener(n, e => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; });
 panggil('siap');

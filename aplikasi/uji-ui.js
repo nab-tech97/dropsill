@@ -9,7 +9,7 @@ const { chromium } = require('playwright'), path = require('path'), OUT = proces
     await p.addInitScript(() => {
       const L = {}; window.P = []; window.kirim = (n, d) => L[n]({ payload: d }); window.jawab = {};
       window.__TAURI__ = { core: { invoke: async (n, a) => { P.push([n, a]); const j = jawab[n]; if (j === undefined) return; const v = typeof j === 'function' ? await j(a) : j; if (v?.galat) throw v.galat; return v; } },
-        event: { listen: (n, f) => { L[n] = f; } }, webview: { getCurrentWebview: () => ({ onDragDropEvent: f => { L.dd = f; } }) } };
+        event: { listen: (n, f) => { L[n] = f; } } };
     });
     await p.goto('file://' + path.resolve(__dirname, 'ui/index.html'));
     const latar = tema === 'dark' ? 'linear-gradient(120deg,#16204A,#4A6BE0,#3B2A5C)' : 'repeating-linear-gradient(0deg,#fff 0 20px,#bcc4d6 20px 26px)';
@@ -18,7 +18,7 @@ const { chromium } = require('playwright'), path = require('path'), OUT = proces
     const k = (f, a) => p.evaluate(f, a), klik = s => p.click(s);
     const gambar = await k(() => { const c = document.createElement('canvas'); c.width = 48; c.height = 70; const g = c.getContext('2d'); g.fillStyle = '#4A6BE0'; g.fillRect(0, 0, 48, 70); g.fillStyle = '#E4775F'; g.fillRect(20, 30, 28, 20); return c.toDataURL(); });
     const S = { jalur: ['C:\\a\\Berkas-lamaran.pdf'], nama: 'Berkas-lamaran', total: 8.4e6, gambar, polos: false };
-    const mulai = () => k(s => kirim('seret-mulai', s), S), dd = (type, x, y) => k(d => kirim('dd', d), { type, position: { x: x * 2, y: y * 2 } });
+    const mulai = () => k(s => kirim('seret-mulai', s), S), dd = (type, x, y) => k(d => kirim('seret-gerak', d), { type, position: { x: x * 2, y: y * 2 } });
     await k(() => { jawab.buka = async a => { for (const [m, u] of [['kecil', 7e5], ['seimbang', 1.6e6], ['tajam', 4.2e6]]) kirim('taksir', { giliran: a.giliran, mode: m, ukuran: u }); return { n: 1, nama: 'Berkas-lamaran', total: 8.4e6, siap: true }; };
       jawab.kompres = () => new Promise(r => { window.jadi = r; }); });
     await mulai(); await foto('1-tab');

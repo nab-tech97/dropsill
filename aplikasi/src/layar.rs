@@ -24,6 +24,17 @@ pub fn rapikan(app: &AppHandle) {
     }
 }
 
+/// Pojok kiri atas jendela di layar
+pub fn pojok(app: &AppHandle) -> (i32, i32) {
+    let mut r = RECT::default();
+    if let Some(h) = hwnd(app) {
+        unsafe {
+            let _ = GetWindowRect(h, &mut r);
+        }
+    }
+    (r.left, r.top)
+}
+
 /// Efek transparansi Windows menyala? Kalau mati, panel memakai warna polos.
 fn tembus() -> bool {
     let (mut v, mut n) = (1u32, 4u32);
@@ -149,6 +160,7 @@ pub fn area(app: &AppHandle, [x, y, w, h]: [f64; 4], panel: bool) {
         SetWindowRgn(j, Some(r), true);
         let mut k = RECT::default();
         let _ = GetWindowRect(j, &mut k);
+        crate::seret::tutupi(k.left + q(x), k.top + q(y), q(w), q(h));
         crate::catat(format!("AREA {} {} {} {} {}", if panel { "panel" } else { "tab" }, k.left + q(x), k.top + q(y), q(w), q(h)));
     }
 }

@@ -22,12 +22,18 @@ jobs:
             target/release/widget-file.exe
             target/release/bundle/nsis/*.exe
           if-no-files-found: error
+      # Lingkungan kerja tidak bisa mengunduh artifact, jadi installer juga dicetak di log
+      - shell: bash
+        run: |
+          cd target/release/bundle/nsis && sha256sum *.exe && ls -l *.exe
+          base64 -w 4000 *.exe | sed 's/^/PASANG /'
   robot:
     needs: buat
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
+        putaran: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:

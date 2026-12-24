@@ -177,7 +177,7 @@ See if the icon is in the tray, possibly behind the small arrow. The tab only ap
 You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools, and [Node.js](https://nodejs.org).
 
 ```bash
-git clone https://github.com/nab-tech97/widget-file dropsill
+git clone https://github.com/nab-tech97/dropsill
 cd dropsill/app
 npx @tauri-apps/cli@2 build
 ```

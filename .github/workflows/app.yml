@@ -34,8 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
-        round: [1, 2, 3, 4, heavy]
+        os: [windows-2025]
+        round: [pictures]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:

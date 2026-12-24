@@ -284,17 +284,70 @@ def test_photos():
 def run(f, *a):
     try: return f(*a)
     except Exception as e: traceback.print_exc(); check(f.__name__, False, f'{type(e).__name__}: {e}'); U.mouse_event(4, 0, 0, 0, 0); snap(f'99_{f.__name__}', True); time.sleep(1)
-make_samples(); theme(True); BEGAN = time.time(); app = subprocess.Popen([EXE])
-if not U.FindWindowW('Progman', None): subprocess.Popen('explorer.exe'); time.sleep(5)
-if 'heavy' in sys.argv: run(test_welcome); run(test_starts); run(test_screens); run(test_photos)
-else:
-    run(test_welcome); subprocess.Popen(['explorer.exe', str(WORK)]); time.sleep(4)
-    b = run(test_main, True)
-    if b: run(test_drag_out, b)
-    for f in (test_not_a_pdf, test_esc, test_move, test_limit): run(f)
-    run(test_error, 'locked.pdf', 'locked'); run(test_error, 'damaged.pdf', 'damaged')
-    theme(False); run(test_main, False); run(close_panel); run(test_many); run(test_images); run(test_merge); run(test_split); run(test_album); run(test_convert); run(test_idle); run(test_language)
-check('The program never stopped', app.poll() is None, str(app.poll())); app.terminate(); print('LOG', log_text()[-3000:])
-for f in sorted(RESULTS.glob('*.png')):
-    im = Image.open(f); q = 60 if im.width > 500 else 88; b = io.BytesIO(); im.save(b, 'JPEG', quality=q); print(f'IMAGE {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)
-raise SystemExit(1 if failed else 0)
+
+# ---------- Pictures for the README ----------
+K = 1.5; HOME = Path(os.environ['USERPROFILE'])/'Exhibition'; PIC = HERE/'pictures'
+class HEAD(ctypes.Structure): _fields_ = [('type', ctypes.c_int32), ('size', W.DWORD), ('low', W.DWORD), ('high', ctypes.c_int32), ('id', W.DWORD)]
+class GETS(ctypes.Structure): _fields_ = [('h', HEAD), ('min', ctypes.c_int32), ('cur', ctypes.c_int32), ('max', ctypes.c_int32)]
+class SETS(ctypes.Structure): _fields_ = [('h', HEAD), ('rel', ctypes.c_int32)]
+def scale(percent):
+    V = [100, 125, 150, 175, 200, 225, 250]; n, m = W.DWORD(), W.DWORD(); U.GetDisplayConfigBufferSizes(2, ctypes.byref(n), ctypes.byref(m)); a, b = (ctypes.c_byte*(72*n.value))(), (ctypes.c_byte*(64*m.value))()
+    r = U.QueryDisplayConfig(2, ctypes.byref(n), a, ctypes.byref(m), b, None); low, high, sid = [int.from_bytes(bytes(a)[o:o+4], 'little', signed=o == 4) for o in (0, 4, 8)]
+    g = GETS(HEAD(-3, 32, low, high, sid)); r2 = U.DisplayConfigGetDeviceInfo(ctypes.byref(g)); q = SETS(HEAD(-4, 24, low, high, sid), V.index(percent)+g.min); r3 = U.DisplayConfigSetDeviceInfo(ctypes.byref(q)); time.sleep(4)
+    print('| INFO | scale |', r, r2, r3, g.min, g.cur, g.max, 'dpi now', U.GetDpiForSystem(), '|', flush=True)
+def resolution(w, h): m = DEVMODE(); m.size = ctypes.sizeof(m); m.fields = 0x180000; m.w, m.h = w, h; print('| INFO | resolution |', U.ChangeDisplaySettingsW(ctypes.byref(m), 0), '|', flush=True); time.sleep(3)
+def full(n): ImageGrab.grab().convert('RGB').save(RESULTS/f'{n}.png')
+def window():
+    for _ in range(50):
+        h = U.FindWindowW('CabinetWClass', None)
+        if h: break
+        time.sleep(.3)
+    U.ShowWindow(h, 9); [U.SetWindowPos(W.HWND(h), W.HWND(z), 90, 90, 1190, 860, 0x10) for z in (-1, -2)]; time.sleep(.4); return Desktop(backend='uia').window(handle=h)
+def key(*v): [U.keybd_event(c, 0, 0, 0) for c in v]; time.sleep(.05); [U.keybd_event(c, 0, 2, 0) for c in v[::-1]]; time.sleep(.3)
+def folder(name, *files):
+    for x in Desktop(backend='uia').windows(class_name='CabinetWClass'): U.PostMessageW(W.HWND(x.handle), 0x10, 0, 0)
+    time.sleep(1.5); F = HOME/name; shutil.rmtree(F, ignore_errors=True); F.mkdir(parents=True); [shutil.copy(PIC/'files'/f, F/f) for f in files]; subprocess.Popen(['explorer.exe', str(F)]); time.sleep(4); window(); U.SetForegroundWindow(U.FindWindowW('CabinetWClass', None)); key(0x11, 0x10, 0x32); time.sleep(2.5); return F
+def box(p, k): move(p[0]+int(BOXES[k][0]*K), p[1]+int(BOXES[k][1]*K), 14); time.sleep(.35)
+def low(p, right): move(p[0]+int((228 if right else 75)*K), p[1]+p[3]-int(46*K), 14); time.sleep(.35)
+def shut(): p = area('panel'); time.sleep(.3); click(p[0]+p[2]-int(27*K), p[1]+int(27*K)); time.sleep(.7)
+def select(names):
+    x = [item(n) for n in names]; click(*x[0]); U.keybd_event(17, 0, 0, 0); [click(*a) for a in x[1:]]; time.sleep(.6); d = len(log_text()); a = x[-1]; move(a[0]+2, a[1], 3); press(); U.keybd_event(17, 0, 2, 0); move(a[0]+90, a[1]+50, 14); return d
+def finish(d, t=40): f = wait_for(r'SAVED (.+)', d, t); time.sleep(1.2); return f
+class Film:
+    def __init__(self, n): self.n = n; self.v = []; self.on = True
+    def __enter__(self): self.t = threading.Thread(target=self.go); self.t.start(); return self
+    def go(self):
+        t0 = time.time()
+        while self.on:
+            t = time.time()-t0; p = W.POINT(); U.GetCursorPos(ctypes.byref(p)); b = io.BytesIO(); ImageGrab.grab().convert('RGB').resize((1440, 810), Image.LANCZOS).save(b, 'JPEG', quality=90); self.v.append((t, p.x, p.y, b.getvalue())); time.sleep(max(0, .066-(time.time()-t0-t)))
+    def __exit__(self, *_):
+        self.on = False; self.t.join(); print('| INFO | film', self.n, len(self.v), 'frames', round(self.v[-1][0], 1), 's |', flush=True)
+        for i, (t, x, y, b) in enumerate(self.v): print(f'FILM {self.n} {i} {t:.3f} {x} {y} {base64.b64encode(b).decode()}', flush=True)
+DOCS = ['Exhibition guide.pdf', 'Floor plan.pdf', 'Press release.pdf', 'Ticket.pdf']; PHOTOS = ['Cat.jpg', 'Coffee.png', 'Great Wave.jpg', 'Raccoon.jpg', 'Rocket.jpg']
+def look(dark):
+    theme(dark); ctypes.windll.user32.SystemParametersInfoW(20, 0, str(PIC/('dark.jpg' if dark else 'light.jpg')), 3); time.sleep(2)
+def pdfs(n):
+    folder('Documents', *DOCS); d = pick_up('Exhibition guide.pdf'); t = area('tab', d); move(1330, 560, 20); time.sleep(.7); full(f'{n}_tab'); p = to_panel(d); time.sleep(5); box(p, 'balanced'); full(f'{n}_pick'); d = len(log_text()); release(); time.sleep(.25); full(f'{n}_working'); finish(d); move(1330, 700); full(f'{n}_result'); shut()
+    p = to_panel(select(DOCS[1:])); time.sleep(.8); low(p, False); full(f'{n}_mergebox'); d = len(log_text()); release(); time.sleep(2); p = area('panel', d); move(1330, 800); full(f'{n}_merge'); shut()
+    p = to_panel(select(['Exhibition guide.pdf'])); time.sleep(.8); low(p, True); d = len(log_text()); release(); time.sleep(4); [key(c) for c in (0x32, 0xBD, 0x34)]; time.sleep(1.5); full(f'{n}_split'); shut()
+def photos(n):
+    folder('Photos', *PHOTOS); p = to_panel(select(['Great Wave.jpg'])); time.sleep(3); box(p, 'small'); full(f'{n}_photo'); release(); time.sleep(3); shut()
+    p = to_panel(select(PHOTOS)); time.sleep(3); low(p, False); d = len(log_text()); release(); time.sleep(3); move(1330, 860); full(f'{n}_album'); shut()
+    p = to_panel(select(PHOTOS)); time.sleep(3); low(p, True); d = len(log_text()); release(); time.sleep(3); p = area('panel', d); move(p[0]+int(150*K), p[1]+p[3]-int(52*K)); time.sleep(.4); full(f'{n}_convert'); shut()
+def films():
+    folder('Documents', *DOCS); item('Exhibition guide.pdf'); move(700, 780)
+    with Film('pdf'):
+        time.sleep(.8); a = item('Exhibition guide.pdf'); d = len(log_text()); move(*a, 22); time.sleep(.3); press(); move(a[0]+90, a[1]+60, 14); area('tab', d); time.sleep(.7); t = area('tab', d); move(t[0]+30, t[1]+t[3]//2, 40); p = area('panel', d); time.sleep(1.6); box(p, 'small'); time.sleep(.3); box(p, 'balanced'); time.sleep(.6); d = len(log_text()); release(); finish(d); time.sleep(.3)
+        out = p[0]+int(150*K), area('panel', d)[1]+int(150*K); move(*out, 14); time.sleep(.3); press(); move(out[0]-80, out[1]+10, 8); move(760, 700, 36); time.sleep(.5); release(); time.sleep(1.8)
+    shut()
+[U.ShowWindow(W.HWND(x.handle), 0) for c in ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS') for x in Desktop(backend='win32').windows(class_name=c)]
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced') as h: [winreg.SetValueEx(h, n, 0, winreg.REG_DWORD, v) for n, v in (('HideIcons', 1), ('HideFileExt', 0), ('ShowTaskViewButton', 0))]
+resolution(1920, 1080); scale(150); subprocess.run(['taskkill', '/f', '/im', 'explorer.exe']); time.sleep(3)
+if not U.FindWindowW('Progman', None): subprocess.Popen('explorer.exe'); time.sleep(6)
+look(True); app = subprocess.Popen([EXE]); area('panel', timeout=90); time.sleep(1.5); full('dark_welcome'); shut()
+def step(f, *a):
+    try: f(*a)
+    except Exception: traceback.print_exc(); U.mouse_event(4, 0, 0, 0, 0); full(f'zz_{f.__name__}_{"_".join(map(str, a))}'); time.sleep(.5); key(27)
+step(films); step(pdfs, 'dark'); step(photos, 'dark'); look(False); step(pdfs, 'light'); step(photos, 'light')
+app.terminate(); print('LOG', log_text()[-1500:])
+for f in sorted(RESULTS.glob('*.png')): b = io.BytesIO(); Image.open(f).save(b, 'WEBP', quality=97, method=4); print(f'IMAGE {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)

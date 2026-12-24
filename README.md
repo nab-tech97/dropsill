@@ -131,7 +131,7 @@ Good to know:
 
 <details><summary><b>Is anything sent over the internet?</b></summary><br>
 
-No. All processing happens inside the app on your computer. There are no accounts, no statistics and no update checks.
+Your files never are. All processing happens inside the app on your computer, and there are no accounts, no statistics and no update checks. See [Privacy](#privacy) for the one download the installer may make.
 
 </details>
 <details><summary><b>Why does Windows warn me about the installer?</b></summary><br>
@@ -205,6 +205,19 @@ The installer ends up in `target/release/bundle/nsis/`.
 ### How it is tested
 
 Every change to the app is installed on ten fresh Windows machines at GitHub. A robot drags real files out of Explorer, drops them on the boxes, and checks the results on disk: page counts, sizes, colors, and that the originals did not change. Two of the machines also process 60 photos of 12 megapixels in one go. [`app/robot.py`](app/robot.py) is the script, and the [Actions page](../../actions/workflows/app.yml) has the results.
+
+## Privacy
+
+Dropsill does not transfer any information to other computers. It has no accounts, statistics, crash reports or update checks.
+
+The installer downloads Microsoft WebView2 from Microsoft if your computer does not have it yet. WebView2 shows the interface of the app and is covered by [Microsoft's privacy statement](https://privacy.microsoft.com/privacystatement).
+
+## Code signing policy
+
+Releases are not signed yet. Until they are, compare the SHA-256 checksum of your download with the one on the [release page](../../releases/latest).
+
+- Every installer is built from the public code by [GitHub Actions](../../actions/workflows/app.yml), and the same file is tested there before it is released.
+- Committer, reviewer and approver of releases: [@nab-tech97](https://github.com/nab-tech97). Changes from other people are reviewed before they are merged.
 
 ## Contributing
 

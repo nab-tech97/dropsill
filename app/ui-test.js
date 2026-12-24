@@ -4,7 +4,7 @@ const { chromium } = require('playwright'), path = require('path'), OUT = proces
   const b = await chromium.launch(), newPage = b.newPage.bind(b); let failures = 0;
   const check = (n, ok, x = '') => { if (!ok) failures++; console.log(ok ? 'PASS' : 'FAIL', n, x); };
   await Promise.all(['dark', 'light'].map(async theme => {
-    const p = await newPage({ viewport: { width: 384, height: 560 }, deviceScaleFactor: 2, colorScheme: theme }); p.setDefaultTimeout(5000);
+    const p = await newPage({ viewport: { width: 384, height: 584 }, deviceScaleFactor: 2, colorScheme: theme }); p.setDefaultTimeout(5000);
     p.on('pageerror', e => check('page error', false, e.message));
     await p.addInitScript(() => {
       const L = {}; window.P = []; window.send = (n, d) => L[n]({ payload: d }); window.answer = {};
@@ -121,6 +121,10 @@ const { chromium } = require('playwright'), path = require('path'), OUT = proces
     check('a click while the panel refreshes is not lost', await k(() => P.some(x => x[0] === 'convert' && x[1].to === 'png'))); await click('[data-action=cancel]');
     check('the refresh does come after the release', (await p.innerText('.name')).includes('60')); await k(() => { answer.open = oldOpen; }); await click('.close');
     await k(() => { answer.convert = { error: 'toolarge' }; }); await k(s => send('picked', s), I); await click('[data-mode=format]'); await click('[data-format=webp]'); await p.waitForTimeout(50); await shot('66-toolarge'); check('WebP limit is explained', (await p.innerText('#content')).includes('16,383')); await click('.close');
+    // Five rows fit without scrolling, a sixth scrolls, and a short screen gets a shorter list instead of a cut-off panel
+    const five = (kind, n) => k(([kind, n, g]) => { Object.assign(k, { file: { n, name: 'IMG', total: 5e6, kind, ready: true }, info: '', mode: { mode: kind === 'image' ? 'album' : 'merge' }, list: Array.from({ length: n }, (_, i) => ({ name: 'File ' + (i + 1), pages: 3, size: 2.4e6, mini: g })) }); show('merge'); const l = document.querySelector('.list'), r = panel.getBoundingClientRect(); return { scrolls: l.scrollHeight > l.clientHeight, rows: l.clientHeight / 60, inside: r.top >= 0 && r.bottom <= innerHeight }; }, [kind, n, image]);
+    for (const kind of ['image', 'pdf']) { await k(s => send('picked', s), I); const a = await five(kind, 5); if (kind === 'image') await shot('70-five'); const c = await five(kind, 6); check(`five rows fit, six scroll (${kind})`, !a.scrolls && a.inside && c.scrolls && c.inside, JSON.stringify([a, c])); }
+    await p.setViewportSize({ width: 384, height: 485 }); const low = await five('image', 5); await shot('71-short-screen'); check('panel fits a short screen', low.inside && low.scrolls && low.rows > 3, JSON.stringify(low)); await p.setViewportSize({ width: 384, height: 584 }); await k(() => hide());
     // Every screen in both languages: nothing may stick out, and the panel must fit the window
     for (const lang of ['id', 'en']) {
       await k(s => send('picked', s), S); await k(l => send('language', l), lang);

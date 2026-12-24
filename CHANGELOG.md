@@ -19,3 +19,4 @@ The first version. Nothing has been released yet.
 ### Fixes
 
 - A click no longer gets lost when the panel refreshes at that moment
+- Five images or PDFs fit in the list without scrolling, and the panel no longer gets cut off on short screens

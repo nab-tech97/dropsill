@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::w;
 
 pub const WIDTH: f64 = 384.0;
-pub const HEIGHT: f64 = 560.0;
+pub const HEIGHT: f64 = 584.0;
 
 fn hwnd(app: &AppHandle) -> Option<HWND> {
     app.get_webview_window("widget")?.hwnd().ok().map(|h| HWND(h.0 as _))

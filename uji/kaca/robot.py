@@ -49,6 +49,9 @@ for latar in ('warna', 'putih'):
     cetak('Sudut di luar lekukan tembus klik', kelas(x+w-60, y+34+6) == 'UjiKacaLatar', kelas(x+w-60, y+34+6))
     cetak('Bagian tengah menerima klik', kelas(x+w-40, y+h//2) == 'UjiKacaTab', kelas(x+w-40, y+h//2))
     atur(AppsUseLightTheme=1); g = foto(f'potret_{latar}_terang', r); a = g.getpixel((tx, ty)); t = [b for b in isi().splitlines() if b.startswith('TEMA')]; cetak('Ganti ke terang saat program jalan', terang(a) > 190, f'{a} {t[-1:]}')
+    if latar == 'putih':   # tab terang di atas putih harus tetap punya batas yang terlihat, atas dan kiri
+        atas = min(terang(g.getpixel((x+w-45, y+60+d))) for d in range(-4, 5)); bawah = min(terang(g.getpixel((x+w-45, y+34+186+d))) for d in range(-4, 5))
+        cetak('Tab terang tetap terlihat di atas putih', atas < 225 and bawah < 225, f'garis atas {atas:.0f}, bawah {bawah:.0f} (putih = 255)')
     if latar == 'warna':
         atur(EnableTransparency=0); g = foto('tanpa_transparansi', r); cetak('Efek transparansi mati: warna polos', 'kaca=0' in isi(), str(g.getpixel((tx, ty)))); atur(EnableTransparency=1)
         U.SetCursorPos(230, 340); time.sleep(.3); U.mouse_event(2, 0, 0, 0, 0); time.sleep(.2); geser(260, 340, 6); geser(x+w-40, y+h//2); time.sleep(.5); foto('seret_masuk', r)

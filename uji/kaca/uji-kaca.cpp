@@ -97,6 +97,8 @@ static void gambarTab() {
         LinearGradientBrush b(PointF(0, REAL(y-1)), PointF(0, REAL(y + TG*K + 1)), Color(230, 255, 255, 255), Color(230, 255, 255, 255));
         Color c[3] = {Color(gTerang ? 255 : 230, 255, 255, 255), Color(gTerang ? 180 : 64, 255, 255, 255), gTerang ? Color(255, 255, 255, 255) : Color(178, 255, 214, 170)}; REAL ps[3] = {0, .35f, 1}; b.SetInterpolationColors(c, ps, 3);
         GraphicsPath p; bentuk(p, x, y, false); Pen q(&b, REAL(1.3*K)); g.DrawPath(&q, &p); }, ox, oy);
+    // garis tipis di luar bentuk, supaya tab terang tetap terlihat di atas dokumen putih
+    auto gt = lapis(w, h, [](Graphics& g, double x, double y) { GraphicsPath p; bentuk(p, x, y, false); Pen q(Color(255, 17, 22, 40), REAL(3*K)); g.DrawPath(&q, &p); }, ox, oy);
     auto ik = lapis(w, h, [](Graphics& g, double x, double y) { double s = (gMasuk ? 58 : 50)*K; folder(g, x + (LB*K - s)/2, y + (TG*K - s)/2, s); }, ox, oy);
     Kv by(w, h, 1); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int yy = y - int(8*K); by.v[y*w+x] = yy >= 0 ? bt[(yy*w+x)*4+3]/255.f : 0; } buram(by, int(7*K));
     const St g1[] = {{0, 38, 40, 48, .86f}, {.55f, 16, 17, 21, .89f}, {1, 8, 9, 12, .92f}}, g2[] = {{0, 255, 255, 255, .90f}, {.6f, 244, 247, 253, .82f}, {1, 228, 237, 252, .84f}};
@@ -108,7 +110,7 @@ static void gambarTab() {
         float kl = T ? std::max(0.f, .75f*(1 - ty/.26f)) : ((tx*80 + ty*212*.53f) < 75 ? .15f - .10f*(tx*80 + ty*212*.53f)/75 : 0); for (float& v : c) v += (255 - v)*kl;
         auto tumpuk = [&](vector<BYTE>& q) { float al = q[i*4+3]/255.f; for (int k = 0; k < 3; k++) c[k] += (q[i*4+2-k] - c[k])*al; };
         tumpuk(ik); tumpuk(tp);
-        float bd = by.v[i]*(T ? .26f : .5f), al = cv + bd*(1 - cv);
+        float bd = by.v[i]*(T ? .26f : .5f); if (T) bd = std::max(bd, gt[i*4+3]/255.f*.30f); float al = cv + bd*(1 - cv);
         for (int k = 0; k < 3; k++) o[i*4+2-k] = BYTE(c[k]*cv + (k == 2 ? 23 : 6)*bd*(1-cv)); o[i*4+3] = BYTE(al*255 + .5f);
     }
     if (gAsli) for (int i = 0; i < w*h; i++) if (bt[i*4+3] < 128) o[i*4+3] = 0;

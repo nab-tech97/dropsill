@@ -10,7 +10,7 @@ from pywinauto import Desktop
 
 EXE = str(Path(sys.argv[1]).resolve()); SINI = Path(__file__).parent.resolve(); HASIL = SINI/'hasil'; HASIL.mkdir(exist_ok=True)
 LOG = SINI/'widget.log'; LOG.unlink(missing_ok=True); os.environ['WIDGET_LOG'] = str(LOG)
-U = ctypes.windll.user32; U.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)); U.WindowFromPoint.argtypes = [W.POINT]; U.WindowFromPoint.restype = W.HWND; U.GetForegroundWindow.restype = W.HWND
+U = ctypes.windll.user32; U.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)); U.WindowFromPoint.argtypes = [W.POINT]; U.WindowFromPoint.restype = W.HWND; U.GetForegroundWindow.restype = W.HWND; U.FindWindowExW.argtypes = [W.HWND, W.HWND, W.LPCWSTR, W.LPCWSTR]; U.FindWindowExW.restype = W.HWND
 KERJA = Path(os.environ['USERPROFILE'])/'uji-widget'; TUJUAN = KERJA/'tujuan'; TUJUAN.mkdir(parents=True, exist_ok=True)
 gagal = 0
 
@@ -56,8 +56,20 @@ def jendela():
     U.ShowWindow(h, 9); [U.SetWindowPos(W.HWND(h), W.HWND(z), 40, 40, 560, 560, 0x10) for z in (-1, -2)]; time.sleep(.5); return Desktop(backend='uia').window(handle=h)
 def item(n):
     w = jendela(); i = next(i for i in w.descendants(control_type='ListItem') if i.window_text().lower() in (n, n.rsplit('.', 1)[0])); r = i.rectangle(); return (r.left+r.right)//2, (r.top+r.bottom)//2
+def menyeret():
+    """Apakah Windows sendiri sedang menampilkan gambar seretan? Tidak bergantung pada widget."""
+    h = None
+    while h := U.FindWindowExW(None, h, 'SysDragImage', None):
+        if U.IsWindowVisible(W.HWND(h)): return True
+    return False
 def angkat(n):
-    a = item(n); d = len(isi()); geser(*a, 6); tekan(); geser(a[0]+60, a[1]+40, 12); return d
+    for ke in range(3):
+        a = item(n); d = len(isi()); geser(*a, 6); tekan(); geser(a[0]+60, a[1]+40, 12); t = time.time()
+        while time.time()-t < 1.5:
+            if menyeret() or 'DISERET' in isi()[d:]: return d
+            time.sleep(.02)
+        print(f'| ULANG | Explorer belum memulai seretan {n} | percobaan {ke+1} |', flush=True); foto(f'98_ulang_{ke}', True); lepas(); time.sleep(1.5)
+    return d
 def pid_widget(): return {p.pid for p in psutil.process_iter(['name']) if p.info['name'] == Path(EXE).name}
 def milik_widget(x, y):
     d = W.DWORD(); U.GetWindowThreadProcessId(U.WindowFromPoint(W.POINT(x, y)), ctypes.byref(d)); p = d.value

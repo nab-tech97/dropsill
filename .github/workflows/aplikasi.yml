@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        putaran: [1, 2]
+        putaran: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:

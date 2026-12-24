@@ -1,6 +1,6 @@
-"""Robot: uses Widget File on real Windows like a person would, then checks the results on disk.
-python robot.py widget-file.exe          every feature once
-python robot.py widget-file.exe heavy    starting several times, other screen sizes, 60 big photos"""
+"""Robot: uses Dropsill on real Windows like a person would, then checks the results on disk.
+python robot.py dropsill.exe          every feature once
+python robot.py dropsill.exe heavy    starting several times, other screen sizes, 60 big photos"""
 import base64, ctypes, hashlib, io, os, re, shutil, subprocess, sys, threading, time, traceback, winreg
 from ctypes import wintypes as W
 from pathlib import Path
@@ -92,7 +92,7 @@ def test_welcome():
 def test_main(dark):
     n = 'dark' if dark else 'light'; before = checksum('letter.pdf'); d = pick_up('letter.pdf'); t = area('tab', d, 5); time.sleep(.4); snap(f'10_tab_{n}', dark)
     if not check(f'Tab appears while dragging a PDF ({n})', bool(t)): release(); return
-    check('Does not take focus', U.GetForegroundWindow() not in (U.FindWindowW(None, 'Widget File'),))
+    check('Does not take focus', U.GetForegroundWindow() not in (U.FindWindowW(None, 'Dropsill'),))
     p = to_panel(d); time.sleep(1.2); snap(f'11_panel_{n}'); to_box(p, 'small'); snap(f'12_highlight_{n}'); d = len(log_text()); release()
     f = wait_for(r'SAVED (.+)', d); time.sleep(.6); snap(f'13_result_{n}'); b = Path(f.strip()) if f else None
     ok = b and b.exists() and b.stat().st_size < (WORK/'letter.pdf').stat().st_size/3 and len(PdfReader(b).pages) == 4
@@ -206,7 +206,7 @@ def test_language():
                     if text in i.window_text(): r = i.rectangle(); return (r.left+r.right)//2, (r.top+r.bottom)//2
         for _ in range(3):
             for cls in ('NotifyIconOverflowWindow', 'TopLevelWindowForOverflowXamlIsland', 'Shell_TrayWnd'):
-                if (p := find(cls, 'Widget File:')) and p[0] > 0: return p, cls
+                if (p := find(cls, 'Dropsill:')) and p[0] > 0: return p, cls
             if c := find('Shell_TrayWnd', 'idden') or find('Shell_TrayWnd', 'Chevron'): click(*c); time.sleep(1)
         raise RuntimeError('no tray icon')
     def tray(first, second, name):
@@ -231,7 +231,7 @@ def stop():
     psutil.wait_procs(ps, 10); LOG.unlink(missing_ok=True)
 def test_starts():
     """A first start (WebView2 has no data yet) three times, then two normal starts."""
-    global app; data = Path(os.environ['LOCALAPPDATA'])/'io.github.nab-tech97.widget-file'; slow = []
+    global app; data = Path(os.environ['LOCALAPPDATA'])/'io.github.nab-tech97.dropsill'; slow = []
     for n in range(5):
         stop(); fresh = n < 3
         if fresh: shutil.rmtree(data, ignore_errors=True)

@@ -306,7 +306,7 @@ pub fn run(app: AppHandle) {
         }
         APP.with_borrow_mut(|a| *a = Some(app));
         let i: HINSTANCE = GetModuleHandleW(None).unwrap().into();
-        let k = WNDCLASSW { lpfnWndProc: Some(window_proc), hInstance: i, lpszClassName: w!("WidgetFileBait"), ..Default::default() };
+        let k = WNDCLASSW { lpfnWndProc: Some(window_proc), hInstance: i, lpszClassName: w!("DropsillBait"), ..Default::default() };
         RegisterClassW(&k);
         let make = |n| {
             let h = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, k.lpszClassName, n, WS_POPUP, 0, 0, 24, 24, None, None, Some(i), None)?;

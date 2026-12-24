@@ -1,4 +1,4 @@
-# Widget File
+# Dropsill
 
 Drag a PDF or image to the right edge of the screen, choose a level, take the result. Everything is processed on your own computer, without internet.
 

@@ -86,7 +86,7 @@ fn relabel(app: &AppHandle) {
     let _ = t.english.set_checked(!lang::indonesian());
     let _ = t.indonesian.set_checked(lang::indonesian());
     if let Some(i) = app.tray_by_id("tray") {
-        let _ = i.set_tooltip(Some(pick("Widget File: drag a PDF or image to the right edge of the screen", "Widget File: seret PDF atau gambar ke tepi kanan layar")));
+        let _ = i.set_tooltip(Some(pick("Dropsill: drag a PDF or image to the right edge of the screen", "Dropsill: seret PDF atau gambar ke tepi kanan layar")));
     }
 }
 
@@ -113,7 +113,7 @@ fn main() {
             lang::load(h);
             WebviewWindowBuilder::new(app, "widget", WebviewUrl::default())
                 .initialization_script(format!("window.LANGUAGE = '{}'", lang::code()))
-                .title("Widget File")
+                .title("Dropsill")
                 .inner_size(screen::WIDTH, screen::HEIGHT)
                 .decorations(false)
                 .transparent(true)

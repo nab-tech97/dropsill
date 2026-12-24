@@ -5,6 +5,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::HiDpi::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::w;
 
@@ -105,15 +106,46 @@ pub fn sembunyikan(app: &AppHandle) {
     }
 }
 
+/// Jendela kerja pengguna sebelum mengetik ukuran; fokusnya dikembalikan setelah selesai.
+static SEBELUM: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// Sengaja tidak memakai `set_focusable` milik tao: fungsi itu ikut menyembunyikan jendela ini.
+pub fn ketik(app: &AppHandle, boleh: bool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let Some(h) = hwnd(app) else { return };
+    unsafe {
+        let g = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        let n = WS_EX_NOACTIVATE.0 as isize;
+        SetWindowLongPtrW(h, GWL_EXSTYLE, if boleh { g & !n } else { g | n });
+        let depan = GetForegroundWindow();
+        if boleh {
+            SEBELUM.store(depan.0 as isize, Relaxed);
+            // Windows hanya mengizinkan pindah fokus setelah ada masukan; ketukan Alt memenuhi syarat itu
+            keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_EXTENDEDKEY, 0);
+            keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+            let ok = SetForegroundWindow(h).as_bool();
+            if let Some(w) = app.get_webview_window("widget") {
+                let _ = w.as_ref().set_focus();
+            }
+            crate::catat(format!("KETIK {ok}"));
+        } else {
+            let s = HWND(SEBELUM.swap(0, Relaxed) as _);
+            if depan == h && !s.is_invalid() && IsWindow(Some(s)).as_bool() {
+                let _ = SetForegroundWindow(s);
+            }
+        }
+    }
+}
+
 /// Batasi bagian jendela yang menangkap mouse, supaya jendela di belakangnya tetap bisa dipakai.
 /// `pinggir` menyisakan ruang untuk bayangan.
 pub fn area(app: &AppHandle, [x, y, w, h]: [f64; 4], panel: bool) {
     let Some(j) = hwnd(app) else { return };
     let s = unsafe { GetDpiForWindow(j) } as f64 / 96.0;
-    let p = if panel { 14.0 } else { 6.0 };
+    let p = if panel { 24.0 } else { 18.0 };
     let q = |v: f64| (v * s).round() as i32;
     unsafe {
-        let r = CreateRectRgn(q(x - p), q(y - p), q(x + w + p + 4.0), q(y + h + p * 1.8));
+        let r = CreateRectRgn(q(x - p), q(y - p), q(x + w + p + 4.0), q(y + h + p + 8.0));
         SetWindowRgn(j, Some(r), true);
         let mut k = RECT::default();
         let _ = GetWindowRect(j, &mut k);

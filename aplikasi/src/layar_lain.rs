@@ -12,4 +12,5 @@ pub fn munculkan(app: &AppHandle) {
 pub fn sembunyikan(app: &AppHandle) {
     let _ = app.get_webview_window("widget").map(|w| w.hide());
 }
+pub fn ketik(_: &AppHandle, _: bool) {}
 pub fn area(_: &AppHandle, _: [f64; 4], _: bool) {}

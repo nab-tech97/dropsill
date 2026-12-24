@@ -327,12 +327,8 @@ pub fn area(app: AppHandle, x: f64, y: f64, w: f64, h: f64, panel: bool) {
 /// Panel tidak pernah merebut fokus, kecuali saat pengguna mau mengetik ukuran
 #[tauri::command]
 pub fn ketik(app: AppHandle, boleh: bool) {
-    if let Some(w) = app.get_webview_window("widget") {
-        let _ = w.set_focusable(boleh);
-        if boleh {
-            let _ = w.set_focus();
-        }
-    }
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || layar::ketik(&a, boleh));
 }
 
 #[tauri::command]

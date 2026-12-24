@@ -96,13 +96,18 @@ def uji_esc():
 def uji_pindah():
     w = item('tujuan'); d = angkat('pindah.pdf'); t = area('tab', d, 5); geser(*w, 30); time.sleep(.5); lepas(); ok = tunggu('SEMBUNYI', d, 4); time.sleep(.8); cek('Memindah file biasa tetap normal, tab hilang sendiri', bool(t and ok) and (TUJUAN/'pindah.pdf').exists() and not (KERJA/'pindah.pdf').exists())
 def uji_batas():
-    p = ke_panel(angkat('lamaran.pdf')); ke_kotak(p, 'batas'); d = len(isi()); lepas(); p = panel_baru(d); time.sleep(.8); foto('30_batas')
+    p = ke_panel(angkat('lamaran.pdf')); depan = U.GetForegroundWindow(); ke_kotak(p, 'batas'); d = len(isi()); lepas(); p = panel_baru(d); time.sleep(.8); foto('30_batas')
     for c in '200': U.keybd_event(ord(c), 0, 0, 0); U.keybd_event(ord(c), 0, 2, 0); time.sleep(.06)
     time.sleep(.2); foto('31_ketik'); d = len(isi()); U.keybd_event(13, 0, 0, 0); U.keybd_event(13, 0, 2, 0)
     j = tunggu(r'JADI (\w+) \d+ (\d+)', d); time.sleep(.8); foto('32_sulit'); cek('Mengetik batas 200 KB', bool(j) and j[0] == 'Selesai' and int(j[1]) <= 200000, str(j))
-    cek('Bertanya dulu sebelum menyimpan yang sulit dibaca', 'TERSIMPAN' not in isi()[d:]); p = area('panel', d); klik(p[0]+150, p[1]+p[3]-42); f = tunggu(r'TERSIMPAN (.+)', d, 5); time.sleep(.5); foto('33_tetap'); cek('Tetap 200 KB tersimpan', bool(f) and Path(f.strip()).stat().st_size <= 200000, f or ''); tutup()
+    cek('Bertanya dulu sebelum menyimpan yang sulit dibaca', 'TERSIMPAN' not in isi()[d:]); p = area('panel', d); klik(p[0]+150, p[1]+p[3]-42); f = tunggu(r'TERSIMPAN (.+)', d, 5); time.sleep(.5); foto('33_tetap'); cek('Tetap 200 KB tersimpan', bool(f) and Path(f.strip()).stat().st_size <= 200000, f or ''); tutup(); cek('Fokus kembali ke jendela semula setelah mengetik', U.GetForegroundWindow() == depan)
 def uji_galat(n, teks):
     p = ke_panel(angkat(n)); ke_kotak(p, 'kecil'); d = len(isi()); lepas(); q = panel_baru(d); time.sleep(.6); foto(f'40_{teks}'); cek(f'PDF {teks} dijelaskan, tidak macet', bool(q) and 'JADI' not in isi()[d:] and q[3] < 220, str(q)); tutup()
+def uji_banyak():
+    a, b = item('lamaran.pdf'), item('terkunci.pdf'); (KERJA/'terkunci.pdf').write_bytes((KERJA/'lamaran.pdf').read_bytes()); time.sleep(1)
+    klik(*a); U.keybd_event(17, 0, 0, 0); klik(*b); d = len(isi()); geser(b[0]+2, b[1], 3); tekan(); U.keybd_event(17, 0, 2, 0); geser(b[0]+80, b[1]+30, 14)
+    p = ke_panel(d); time.sleep(1); foto('50_banyak'); ke_kotak(p, 'seimbang'); d = len(isi()); lepas(); tunggu(r'TERSIMPAN (.+)', d); time.sleep(2.5); foto('51_banyak_hasil'); cek('Dua PDF sekaligus', isi()[d:].count('TERSIMPAN') == 2)
+    p = area('panel', d); klik(p[0]+80, p[1]+p[3]-42); time.sleep(4); foto('52_folder', True); w = [x.window_text() for x in Desktop(backend='uia').windows(class_name='CabinetWClass')]; cek('Tombol Folder membuka foldernya', len(w) >= 1, str(w)); tutup()
 def uji_diam():
     ps = [q for p in pid_widget() for q in [psutil.Process(p), *psutil.Process(p).children(recursive=True)]]; [q.cpu_percent() for q in ps]; time.sleep(6)
     c = sum(q.cpu_percent() for q in ps); inti = psutil.Process(min(pid_widget())); m = sum(q.memory_info().private for q in ps)/1e6
@@ -118,7 +123,7 @@ b = jalan(uji_utama, True)
 if b: jalan(uji_keluar, b)
 for f in (uji_bukan_pdf, uji_esc, uji_pindah, uji_batas): jalan(f)
 jalan(uji_galat, 'terkunci.pdf', 'terkunci'); jalan(uji_galat, 'rusak.pdf', 'rusak')
-tema(False); jalan(uji_utama, False); jalan(tutup); jalan(uji_diam)
+tema(False); jalan(uji_utama, False); jalan(tutup); jalan(uji_banyak); jalan(uji_diam)
 cek('Program tidak pernah mati', app.poll() is None, str(app.poll())); app.terminate(); print('LOG', isi()[-3000:])
 for f in sorted(HASIL.glob('*.png')):
     im = Image.open(f); q = 60 if im.width > 500 else 88; b = io.BytesIO(); im.save(b, 'JPEG', quality=q); print(f'GAMBAR {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)

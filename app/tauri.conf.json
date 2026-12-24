@@ -12,6 +12,7 @@
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/icon.png", "icons/icon.ico"],
+    "resources": { "../LICENSE": "LICENSE.txt", "../THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt" },
     "shortDescription": "Compress, convert and merge PDFs and images by dragging them to the screen edge",
     "windows": { "webviewInstallMode": { "type": "downloadBootstrapper" }, "nsis": { "installMode": "currentUser", "languages": ["English"] } }
   }

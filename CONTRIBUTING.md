@@ -34,3 +34,7 @@ The last one moves the mouse, drags files out of Explorer and checks the results
 - Every text in the interface exists in both languages, in `app/ui/texts.js` and, for the tray menu and file names, through `pick(english, indonesian)` in Rust.
 - The original file is never changed or overwritten. Results get a new name.
 - New dependencies need a license that fits MIT. That rules out Ghostscript and other AGPL code.
+
+## After adding or updating a package
+
+Run `python app/licenses.py` and commit the new `THIRD-PARTY-LICENSES.txt`. The installer includes it.

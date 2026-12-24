@@ -51,6 +51,7 @@ jobs:
           $f = Get-ChildItem download -Recurse -Filter *setup.exe | Select-Object -First 1
           Start-Process $f.FullName -ArgumentList '/S' -Wait
           Test-Path "$env:LOCALAPPDATA/Dropsill/dropsill.exe"
+          if (-not (Test-Path "$env:LOCALAPPDATA/Dropsill/THIRD-PARTY-LICENSES.txt")) { throw 'The licenses are missing' }
           Get-ChildItem "$env:LOCALAPPDATA/Dropsill" | Format-Table Name, Length
       - shell: pwsh
         run: python app/robot.py "$env:LOCALAPPDATA/Dropsill/dropsill.exe" ${{ matrix.round }}
@@ -60,6 +61,6 @@ jobs:
         shell: pwsh
         run: |
           Start-Process "$env:LOCALAPPDATA/Dropsill/uninstall.exe" -ArgumentList '/S' -Wait; Start-Sleep 6
-          $left = Test-Path "$env:LOCALAPPDATA/Dropsill/dropsill.exe"
+          $left = (Test-Path "$env:LOCALAPPDATA/Dropsill/dropsill.exe") -or (Test-Path "$env:LOCALAPPDATA/Dropsill/THIRD-PARTY-LICENSES.txt")
           Write-Output "| $(if ($left) {'FAIL'} else {'PASS'}) | Uninstall leaves nothing behind | |"
           if ($left) { exit 1 }

@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
-The first version. Nothing has been released yet.
+The first version.
 
 ### Features
 

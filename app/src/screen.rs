@@ -57,8 +57,7 @@ pub fn prepare(app: &AppHandle) -> (Option<String>, bool) {
         let (mut dx, mut dy) = (96, 96);
         let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
         let (s, k) = (dx as f64 / 96.0, i.rcWork);
-        let (lw, th) = ((WIDTH * s).round() as i32, ((HEIGHT * s).round() as i32).min(k.bottom - k.top));
-        let (x, y) = (k.right - lw, (k.top + k.bottom - th) / 2);
+        let [x, y, lw, th] = crate::place::at_right_edge([k.left, k.top, k.right, k.bottom], s, WIDTH, HEIGHT);
         // Already visible (for example the result panel): do not capture ourselves
         if IsWindowVisible(h).as_bool() {
             let _ = ShowWindow(h, SW_HIDE);

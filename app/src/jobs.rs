@@ -694,6 +694,7 @@ pub fn autostart(app: AppHandle, on: bool) -> bool {
 #[tauri::command]
 pub fn ready(app: AppHandle) {
     log("READY");
+    crate::mark("ready");
     if !std::env::args().any(|a| a == "--quiet") {
         std::thread::spawn(move || crate::welcome(&app));
     }

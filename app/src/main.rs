@@ -2,6 +2,8 @@
 mod jobs;
 mod lang;
 #[cfg(windows)]
+mod place;
+#[cfg(windows)]
 mod screen;
 #[cfg(windows)]
 mod drag;
@@ -25,6 +27,12 @@ pub fn log(s: impl AsRef<str>) {
             let _ = writeln!(f, "{}", s.as_ref());
         }
     }
+}
+
+/// Clock time of a step while starting, so the test robot can see which step is slow
+pub fn mark(step: &str) {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    log(format!("TIME {step} {}", t.as_millis()));
 }
 
 /// Welcome panel: on first install, when the tray icon is clicked, and when the app is opened again
@@ -90,6 +98,7 @@ fn set_language(app: &AppHandle, id: bool) {
 }
 
 fn main() {
+    mark("main");
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| welcome(app)))
         .plugin(tauri_plugin_autostart::Builder::new().args(["--quiet"]).build())
@@ -117,6 +126,7 @@ fn main() {
                 .visible(false)
                 .build()?;
             screen::tidy(h);
+            mark("window");
 
             let on = app.autolaunch().is_enabled().unwrap_or(false);
             if on {

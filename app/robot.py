@@ -1,6 +1,7 @@
 """Robot: uses Widget File on real Windows like a person would, then checks the results on disk.
-python robot.py widget-file.exe"""
-import base64, ctypes, hashlib, io, os, re, subprocess, sys, time, traceback, winreg
+python robot.py widget-file.exe          every feature once
+python robot.py widget-file.exe heavy    starting several times, other screen sizes, 60 big photos"""
+import base64, ctypes, hashlib, io, os, re, shutil, subprocess, sys, threading, time, traceback, winreg
 from ctypes import wintypes as W
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageGrab
@@ -86,7 +87,7 @@ def checksum(n): return hashlib.md5((WORK/n).read_bytes()).hexdigest()
 def new_panel(d): p = area('panel', d); time.sleep(.45); return p
 
 def test_welcome():
-    p = area('panel', timeout=30); time.sleep(1); snap('01_welcome', True); ok = check('Welcome panel appears on first start', bool(p) and owned_by_widget(p[0]+150, p[1]+60), str(p))
+    p = area('panel', timeout=90); print('| INFO | Starting |', start_times(BEGAN), '|', flush=True); time.sleep(1); snap('01_welcome', True); ok = check('Welcome panel appears on first start', bool(p) and owned_by_widget(p[0]+150, p[1]+60), str(p))
     check('Left of the panel passes through to other windows', not owned_by_widget(p[0]-40, p[1]+60)); close_panel(); check('Close button', not owned_by_widget(p[0]+150, p[1]+60))
 def test_main(dark):
     n = 'dark' if dark else 'light'; before = checksum('letter.pdf'); d = pick_up('letter.pdf'); t = area('tab', d, 5); time.sleep(.4); snap(f'10_tab_{n}', dark)
@@ -219,17 +220,80 @@ def test_language():
     check('Indonesian is kept after a restart', bool(f) and Path(f.strip()).name.startswith('letter kecil'), f or ''); close_panel()
     d = len(log_text()); tray('B', 'E', '84_tray_id'); check('Tray menu switches back to English', wait_for(r'LANGUAGE (\w+)', d, 5) == 'en')
 
+def start_times(began):
+    """Seconds after launch at which each step was reached."""
+    return ', '.join(f'{n} {int(t)/1000-began:.1f} s' for n, t in re.findall(r'TIME (\w+) (\d+)', log_text())) + f', panel {time.time()-began:.1f} s, CPU {psutil.cpu_percent(.3):.0f}%'
+def stop():
+    global app; ps = [psutil.Process(app.pid), *psutil.Process(app.pid).children(recursive=True)]
+    for q in ps:
+        try: q.kill()
+        except psutil.Error: pass
+    psutil.wait_procs(ps, 10); LOG.unlink(missing_ok=True)
+def test_starts():
+    """A first start (WebView2 has no data yet) three times, then two normal starts."""
+    global app; data = Path(os.environ['LOCALAPPDATA'])/'io.github.nab-tech97.widget-file'; slow = []
+    for n in range(5):
+        stop(); fresh = n < 3
+        if fresh: shutil.rmtree(data, ignore_errors=True)
+        t = time.time(); app = subprocess.Popen([EXE]); p = area('panel', timeout=90); s = time.time()-t; slow.append(s if p else 999); print('| INFO |', 'First start' if fresh else 'Normal start', '|', start_times(t), '|', flush=True); time.sleep(2)
+    check('Every start shows the panel within 15 s', max(slow) < 15, ' '.join(f'{s:.1f}' for s in slow)); close_panel()
+class DEVMODE(ctypes.Structure): _fields_ = [('name', W.WCHAR*32), ('a', W.WORD*2), ('size', W.WORD), ('extra', W.WORD), ('fields', W.DWORD), ('b', ctypes.c_byte*16), ('c', W.WORD*5), ('form', W.WCHAR*32), ('log', W.WORD), ('bits', W.DWORD), ('w', W.DWORD), ('h', W.DWORD), ('rest', W.DWORD*10)]
+def test_screens():
+    """The screen changes while the app runs, as when a monitor is plugged in or out."""
+    old = U.GetSystemMetrics(0), U.GetSystemMetrics(1); subprocess.Popen(['explorer.exe', str(WORK)]); time.sleep(4); done = 0
+    for w, h in ((1920, 1080), (1280, 720), (2560, 1440), old):
+        m = DEVMODE(); m.size = ctypes.sizeof(m); m.fields = 0x180000; m.w, m.h = w, h; r = U.ChangeDisplaySettingsW(ctypes.byref(m), 0); time.sleep(3)
+        if r or (U.GetSystemMetrics(0), U.GetSystemMetrics(1)) != (w, h): print(f'| INFO | This machine has no {w} x {h} | {r} |', flush=True); continue
+        k = W.RECT(); U.SystemParametersInfoW(0x30, 0, ctypes.byref(k), 0); t = area('tab', pick_up('letter.pdf'), 5); time.sleep(.4); snap(f'110_screen_{w}', True); U.keybd_event(27, 1, 0, 0); time.sleep(.07); U.keybd_event(27, 1, 2, 0); time.sleep(.3); release(); time.sleep(1); done += 1
+        check(f'Tab sits at the right edge, screen {w} x {h}', bool(t) and abs(t[0]+t[2]-k.right) <= 2 and abs(t[1]+t[3]/2-(k.top+k.bottom)/2) <= 2, f'{t} work area {k.right} x {k.bottom}')
+    check('At least one other screen size was tried', done > 1)
+class Peak:
+    """Highest memory of the app with its WebView2 processes, and the lowest free memory, while something runs."""
+    def __enter__(self): self.app = self.core = 0; self.free = 1e12; self.on = True; self.t = time.time(); self.th = threading.Thread(target=self.watch); self.th.start(); return self
+    def watch(self):
+        while self.on:
+            m = c = 0
+            for p in widget_pids():
+                try: c += psutil.Process(p).memory_info().private; m += sum(q.memory_info().private for q in psutil.Process(p).children(recursive=True))
+                except psutil.Error: pass
+            self.app, self.core, self.free = max(self.app, m+c), max(self.core, c), min(self.free, psutil.virtual_memory().available); time.sleep(.2)
+    def __exit__(self, *_): self.on = False; self.th.join()
+    def __str__(self): return f'{time.time()-self.t:.0f} s, most memory {self.app/1e6:.0f} MB (the program itself {self.core/1e6:.0f} MB), least free {self.free/1e9:.1f} GB'
+def test_photos():
+    """60 different 12 megapixel photos in one drag, through three features."""
+    F = WORK.parent/'many-test'; F.mkdir(exist_ok=True); [x.unlink() for x in F.iterdir()]; N = 60
+    base = Image.effect_mandelbrot((4000, 3000), (-2.2, -1.2, 0.8, 1.2), 90); base = Image.merge('RGB', (base, base.rotate(180), Image.effect_noise((4000, 3000), 40)))
+    for n in range(N): im = base.copy(); im.paste((n*4, 90, 200-n*3), (n*50, 200, n*50+600, 900)); im.save(F/f'photo {n:02}.jpg', quality=88)
+    names = {x.name for x in F.iterdir()}; print(f'| INFO | {N} photos | {sum(x.stat().st_size for x in F.iterdir())/1e6:.0f} MB on disk, machine has {psutil.virtual_memory().total/1e9:.0f} GB |', flush=True)
+    for x in Desktop(backend='uia').windows(class_name='CabinetWClass'): U.PostMessageW(W.HWND(x.handle), 0x10, 0, 0)
+    time.sleep(2); subprocess.Popen(['explorer.exe', str(F)]); time.sleep(6)
+    def drag_all():
+        a = item('photo 00.jpg'); click(*a); time.sleep(.5); U.keybd_event(17, 0, 0, 0); U.keybd_event(65, 0, 0, 0); U.keybd_event(65, 0, 2, 0); U.keybd_event(17, 0, 2, 0); time.sleep(1); d = len(log_text()); move(a[0]+2, a[1], 3); press(); move(a[0]+80, a[1]+30, 14); return to_panel(d)
+    def finish(d, count, limit=420):
+        t = time.time()
+        while time.time()-t < limit and log_text()[d:].count('SAVED') < count: time.sleep(.3)
+        time.sleep(1.5); return [Path(x.strip()) for x in re.findall(r'SAVED (.+)', log_text()[d:])]
+    def clean(): close_panel(); [x.unlink() for x in F.iterdir() if x.name not in names]; time.sleep(2)
+    with Peak() as k: p = drag_all(); time.sleep(1); snap('120_sixty'); to_box(p, 'balanced'); d = len(log_text()); release(); time.sleep(2); snap('121_sixty_busy'); h = finish(d, N)
+    snap('122_sixty_result'); check(f'{N} big photos compressed at once', len(h) == N and k.core < 1.5e9, str(k)); clean()
+    with Peak() as k: p = drag_all(); time.sleep(.6); move(p[0]+228, p[1]+p[3]-46, 12); d = len(log_text()); release(); time.sleep(1.5); p = area('panel', d); d = len(log_text()); click(p[0]+150, p[1]+p[3]-52); h = finish(d, N)
+    snap('123_sixty_webp'); check(f'{N} big photos to WebP', len(h) == N and k.core < 1.5e9, str(k)); clean()
+    with Peak() as k: p = drag_all(); time.sleep(.6); move(p[0]+75, p[1]+p[3]-46, 12); d = len(log_text()); release(); p = area('panel', d, 90); time.sleep(12); snap('124_sixty_list'); p = area('panel'); d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); h = finish(d, 1)
+    snap('125_sixty_pdf'); check(f'{N} big photos in one PDF', len(h) == 1 and len(PdfReader(h[0]).pages) == N and k.core < 1.5e9, str(k)); clean()
+    time.sleep(8); m = sum(psutil.Process(p).memory_info().private for p in widget_pids())/1e6; check('The memory is given back afterwards', m < 150, f'the program itself {m:.0f} MB')
 def run(f, *a):
     try: return f(*a)
     except Exception as e: traceback.print_exc(); check(f.__name__, False, f'{type(e).__name__}: {e}'); U.mouse_event(4, 0, 0, 0, 0); snap(f'99_{f.__name__}', True); time.sleep(1)
-make_samples(); theme(True); app = subprocess.Popen([EXE]); 
+make_samples(); theme(True); BEGAN = time.time(); app = subprocess.Popen([EXE])
 if not U.FindWindowW('Progman', None): subprocess.Popen('explorer.exe'); time.sleep(5)
-run(test_welcome); subprocess.Popen(['explorer.exe', str(WORK)]); time.sleep(4)
-b = run(test_main, True)
-if b: run(test_drag_out, b)
-for f in (test_not_a_pdf, test_esc, test_move, test_limit): run(f)
-run(test_error, 'locked.pdf', 'locked'); run(test_error, 'damaged.pdf', 'damaged')
-theme(False); run(test_main, False); run(close_panel); run(test_many); run(test_images); run(test_merge); run(test_split); run(test_album); run(test_convert); run(test_idle); run(test_language)
+if 'heavy' in sys.argv: run(test_welcome); run(test_starts); run(test_screens); run(test_photos)
+else:
+    run(test_welcome); subprocess.Popen(['explorer.exe', str(WORK)]); time.sleep(4)
+    b = run(test_main, True)
+    if b: run(test_drag_out, b)
+    for f in (test_not_a_pdf, test_esc, test_move, test_limit): run(f)
+    run(test_error, 'locked.pdf', 'locked'); run(test_error, 'damaged.pdf', 'damaged')
+    theme(False); run(test_main, False); run(close_panel); run(test_many); run(test_images); run(test_merge); run(test_split); run(test_album); run(test_convert); run(test_idle); run(test_language)
 check('The program never stopped', app.poll() is None, str(app.poll())); app.terminate(); print('LOG', log_text()[-3000:])
 for f in sorted(RESULTS.glob('*.png')):
     im = Image.open(f); q = 60 if im.width > 500 else 88; b = io.BytesIO(); im.save(b, 'JPEG', quality=q); print(f'IMAGE {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)

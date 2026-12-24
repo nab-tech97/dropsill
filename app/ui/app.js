@@ -126,6 +126,15 @@ const SCREENS = {
   },
 };
 
+/** Redrawing replaces the buttons, and Windows drops a click whose button vanished before the release.
+ *  So work that finishes in the background waits until the mouse button is up. */
+let pressed = false, waitingDraw = [];
+const calm = f => pressed ? waitingDraw.push(f) : f();
+const released = () => { pressed = false; setTimeout(() => waitingDraw.splice(0).forEach(f => f())); };
+addEventListener('pointerdown', () => { pressed = true; }, true);
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, released, true);
+addEventListener('pointermove', e => { if (pressed && !e.buttons) released(); }, true);   // released outside the window
+
 /** Screens with a text field need the keyboard */
 const types = screen => screen === 'limit' || screen === 'split';
 
@@ -172,7 +181,7 @@ async function open(paths) {
     if (g !== turn) return;
     k.file = f;
     if (k.waiting) { const m = k.waiting; k.waiting = null; return start(m); }
-    if (k.screen === 'pick' || k.screen === 'format') show(k.screen);
+    calm(() => { if (g === turn && (k.screen === 'pick' || k.screen === 'format')) show(k.screen); });
   } catch (e) { if (g === turn && e !== 'cancel') error(e); }
 }
 function error(e) {
@@ -221,9 +230,11 @@ async function addFiles(paths) {
   } catch (e) { if (g === turn) k.info = say.cannotRead; }
   if (g !== turn) return;
   k.reading--;
-  if (k.screen !== 'merge') return;
-  show('merge');
-  const d = $('.list'); if (d) d.scrollTop = d.scrollHeight;
+  calm(() => {
+    if (g !== turn || k.screen !== 'merge') return;
+    show('merge');
+    const d = $('.list'); if (d) d.scrollTop = d.scrollHeight;
+  });
 }
 async function mergeNow() {
   const g = turn;

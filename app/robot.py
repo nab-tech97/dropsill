@@ -269,7 +269,7 @@ def test_photos():
     time.sleep(2); subprocess.Popen(['explorer.exe', str(F)]); time.sleep(6)
     def drag_all():
         a = item('photo 00.jpg'); click(*a); time.sleep(.5); U.keybd_event(17, 0, 0, 0); U.keybd_event(65, 0, 0, 0); U.keybd_event(65, 0, 2, 0); U.keybd_event(17, 0, 2, 0); time.sleep(1); d = len(log_text()); move(a[0]+2, a[1], 3); press(); move(a[0]+80, a[1]+30, 14); return to_panel(d)
-    def finish(d, count, limit=420):
+    def finish(d, count, limit=240):
         t = time.time()
         while time.time()-t < limit and log_text()[d:].count('SAVED') < count: time.sleep(.3)
         time.sleep(1.5); return [Path(x.strip()) for x in re.findall(r'SAVED (.+)', log_text()[d:])]

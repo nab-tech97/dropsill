@@ -1,0 +1,25 @@
+name: Uji kaca di Windows
+on:
+  push:
+    paths: ['uji/kaca/**', '.github/workflows/uji-kaca.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  uji:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Buat program uji
+        shell: bash
+        run: g++ -O2 -s -static -municode -mwindows uji/kaca/uji-kaca.cpp -o uji/kaca/uji-kaca.exe -lgdiplus -lole32 -lshell32 -lgdi32 -luuid -lshlwapi
+      - run: python -m pip install -q pillow
+      - name: Jalankan robot
+        env:
+          PYTHONUTF8: '1'
+        run: python uji/kaca/robot.py

@@ -1,0 +1,27 @@
+name: Something does not work
+description: A file that fails, a tab that does not appear, a wrong result
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get? A screenshot helps.
+    validations: { required: true }
+  - type: dropdown
+    id: feature
+    attributes:
+      label: Which part?
+      options: [The tab or panel itself, Compress a PDF, Compress an image, Merge, Split, Make PDF, Convert, Install or start, Something else]
+    validations: { required: true }
+  - type: input
+    id: file
+    attributes:
+      label: What kind of file?
+      description: For example "PDF, 12 pages, scanned, 40 MB". Please do not attach private documents, issues are public.
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and number of monitors
+      placeholder: Windows 11 24H2, two monitors, 150% scaling
+    validations: { required: true }

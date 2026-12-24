@@ -135,7 +135,7 @@ static void detak() {
     DWORD kini = GetTickCount();
     bool turun = GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000;
     POINT p; GetCursorPos(&p);
-    if (turun && !S.tekan) { S = {}; S.tekan = true; S.awal = p; S.mulai = kini; namaApp(p); }
+    if (turun && !S.tekan) { S = {}; S.tekan = true; S.awal = p; S.mulai = kini; namaApp(p); GetAsyncKeyState(VK_ESCAPE); }
     if (gUmpanAda && (S.selesaiCek || !turun || kini - S.umpanPada > 200)) sembunyiUmpan();
     if (turun) {
         int dx = p.x - S.awal.x, dy = p.y - S.awal.y; double jauh = double(dx) * dx + double(dy) * dy;
@@ -149,7 +149,7 @@ static void detak() {
         if (jauh > 120.0 * 120 * gSkala * gSkala) S.catatGeser = true;
         // Dibatalkan dengan Esc. Hilangnya "SysDragImage" tidak bisa jadi patokan: Windows
         // menyembunyikannya setiap kali kursor berada di atas jendela yang tidak ikut menggambarnya.
-        if (gKotakAda && !gLepas && !gTutupPada && (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) gTutupPada = kini + 200;
+        if (gKotakAda && !gLepas && !gTutupPada && GetAsyncKeyState(VK_ESCAPE)) gTutupPada = kini + 200;
     } else if (S.tekan) {
         S.tekan = false;
         if (!S.selesaiCek) {

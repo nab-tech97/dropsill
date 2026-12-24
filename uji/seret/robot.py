@@ -38,7 +38,7 @@ def seret(asal, nama, ke_kotak=True, ke=None, esc=False):
     geser(*asal, 8); tekan(); geser(asal[0]+70, asal[1]+45); time.sleep(.6)
     k = kotak(); foto(nama)
     if esc:
-        keyboard.send_keys('{ESC}'); time.sleep(1.5); foto(nama+'_setelah_esc'); sisa = kotak(); lepas(); return bool(k), not sisa
+        U.keybd_event(27, 1, 0, 0); time.sleep(.07); U.keybd_event(27, 1, 2, 0); time.sleep(1.5); foto(nama+'_setelah_esc'); sisa = kotak(); lepas(); return bool(k), not sisa
     if ke: geser(*ke, 40); time.sleep(.5)
     elif ke_kotak and k: geser(*k, 40); time.sleep(.5); foto(nama+'_di_kotak')
     else: geser(asal[0]+260, asal[1]+60)
@@ -79,16 +79,16 @@ def l2():
     m = seret(tengah(a[0]), '2'); return m and 'DITERIMA: 3 ' in isi(), f'kotak muncul: {m}'
 def l3():
     keyboard.send_keys('{VK_LWIN down}d{VK_LWIN up}'); time.sleep(1.5); foto('3_desktop')
-    d = Desktop(backend='uia').window(class_name='Progman')
-    i = next(x for x in d.descendants(control_type='ListItem') if 'dimeja' in x.window_text())
+    d = [w for k in ('Progman', 'WorkerW') for w in Desktop(backend='uia').windows(class_name=k)]
+    i = next(x for w in d for x in w.descendants(control_type='ListItem') if 'dimeja' in x.window_text())
     awal = isi().count('DITERIMA'); m = seret(tengah(i), '3'); return m and isi().count('DITERIMA') > awal, f'kotak muncul: {m}'
 def l4():
     w = jendela_file()
     m, hilang = seret(tengah(item(w, 'satu')), '4', esc=True); return m and hilang, f'kotak muncul: {m}, hilang setelah Esc: {hilang}'
 def edge():
     h = SINI/'halaman.html'
-    h.write_text('<body style="margin:40px;font:22px sans-serif"><p id=t>' + 'Teks panjang untuk dipilih dengan mouse. '*30 +
-                 '</p><img alt="gambaruji" width=220 height=160 src="gambar.png"></body>', 'utf-8')
+    h.write_text('<body style="margin:40px;font:22px sans-serif"><p id=t>' + 'Teks panjang untuk dipilih dengan mouse. '*13 +
+                 '</p><img alt="gambaruji" width=220 height=110 src="gambar.png"></body>', 'utf-8')
     from PIL import Image; Image.new('RGB', (440, 320), (220, 80, 60)).save(SINI/'gambar.png')
     exe = next(p for p in (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', r'C:\Program Files\Microsoft\Edge\Application\msedge.exe') if os.path.exists(p))
     subprocess.Popen([exe, '--no-first-run', '--force-renderer-accessibility', f'--user-data-dir={SINI/"profil"}', '--window-size=700,620', '--window-position=100,40', '--new-window', h.as_uri()])

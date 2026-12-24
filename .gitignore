@@ -1,10 +1,10 @@
-uji/kompres/contoh/
-uji/kompres/hasil/
-uji/seret/hasil/
+experiments/compression/samples/
+experiments/compression/results/
+experiments/drag/results/
+experiments/glass/results/
 __pycache__/
 *.exe
-uji/kaca/hasil/
 target/
-aplikasi/hasil/
-aplikasi/widget.log
-aplikasi/gen/
+app/results/
+app/widget.log
+app/gen/

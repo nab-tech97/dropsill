@@ -1,0 +1,25 @@
+name: Glass test on Windows
+on:
+  push:
+    paths: ['experiments/glass/**', '.github/workflows/glass-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the test program
+        shell: bash
+        run: g++ -O2 -s -static -municode -mwindows experiments/glass/glass-test.cpp -o experiments/glass/glass-test.exe -lgdiplus -lole32 -lshell32 -lgdi32 -luuid -lshlwapi
+      - run: python -m pip install -q pillow
+      - name: Run the robot
+        env:
+          PYTHONUTF8: '1'
+        run: python experiments/glass/robot.py

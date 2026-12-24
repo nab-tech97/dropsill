@@ -1,35 +1,35 @@
 # Widget File
 
-Seret PDF atau gambar ke tepi kanan layar, pilih tingkatnya, ambil hasilnya. Semuanya diproses di komputer sendiri, tanpa internet.
+Drag a PDF or image to the right edge of the screen, choose a level, take the result. Everything is processed on your own computer, without internet.
 
-*A small Windows widget that compresses and merges PDFs and shrinks images when you drag them to the screen edge. Everything runs locally.*
+> Still in development. What works so far on Windows: compressing PDFs, compressing images (JPG, PNG, WebP) and merging PDFs.
 
-> Masih dalam pengembangan. Yang sudah ada: kompres PDF, kompres gambar (JPG, PNG, WebP), dan gabung PDF di Windows.
+## How to use it
 
-## Cara pakai
+1. Start dragging a PDF or image. A small tab appears at the right edge of the screen.
+2. Move the file to the tab and drop it on one of the boxes:
+   - **Smallest**, **Balanced** or **Sharpest**
+   - **Size limit**, when the result has to stay under a certain size, for example 1 MB
+3. Drag the result anywhere you like. The copy is also saved next to the original.
 
-1. Mulai menyeret file PDF atau gambar. Tab kecil muncul di tepi kanan layar.
-2. Dekatkan filenya ke tab, lalu lepas di salah satu kotak:
-   - **Paling kecil**, **Seimbang**, atau **Paling tajam**
-   - **Batas ukuran**, kalau hasilnya harus di bawah angka tertentu, misalnya 1 MB
-3. Seret hasilnya ke mana saja. Salinannya juga tersimpan di samping file asli.
+The original file is never changed. In a PDF only the images are made smaller, so text stays sharp and can still be copied.
 
-File asli tidak pernah diubah. Yang dikecilkan hanya gambar di dalam PDF, jadi teks tetap tajam dan bisa disalin.
+To merge, drop your PDFs on the Merge box, drag the rows into the right order and click Merge. Links, bookmarks and form fields keep working. Digital signatures are no longer valid in the merged PDF.
 
-Untuk menggabung, lepaskan PDF di kotak Gabung, geser barisnya untuk mengatur urutan, lalu klik Gabungkan. Tautan, daftar isi, dan isian formulir tetap berfungsi. Tanda tangan digital tidak berlaku lagi di PDF gabungan.
+For images, location and camera data stay out of the copy. Photos stored as PNG are saved as JPG, which is much smaller. Logos, screenshots with text and transparent images stay PNG.
 
-Untuk gambar, data lokasi dan kamera tidak ikut ke salinan. Foto yang tersimpan sebagai PNG disimpan sebagai JPG supaya jauh lebih kecil; logo, tangkapan layar berisi tulisan, dan gambar transparan tetap PNG.
+The app is in English. To use it in Indonesian, right-click the tray icon and choose Language, then Bahasa Indonesia.
 
-## Isi repo
+## What is in this repo
 
-| Folder | Isi |
+| Folder | Content |
 |---|---|
-| `mesin/` | Mesin kompres (Rust), bisa dipakai di sistem lain |
-| `aplikasi/` | Aplikasi Windows (Tauri) dan robot ujinya |
-| `uji/` | Percobaan awal yang mendasari rancangan |
+| `engine/` | The compression and merge engine (Rust), also usable on other systems |
+| `app/` | The Windows app (Tauri) and its test robot |
+| `experiments/` | Early experiments behind the design |
 
-Membuat sendiri: pasang Rust, lalu jalankan `npx @tauri-apps/cli@2 build` di folder `aplikasi`.
+To build it yourself, install Rust and run `npx @tauri-apps/cli@2 build` in the `app` folder.
 
-## Lisensi
+## License
 
-MIT. Memakai [qpdf](https://github.com/qpdf/qpdf) (Apache-2.0), rumus warna cetak dari [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0), [Tauri](https://github.com/tauri-apps/tauri) (MIT/Apache-2.0), [libwebp](https://chromium.googlesource.com/webm/libwebp) (BSD-3-Clause), dan [oxipng](https://github.com/oxipng/oxipng) (MIT).
+MIT. Uses [qpdf](https://github.com/qpdf/qpdf) (Apache-2.0), the print color formula from [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0), [Tauri](https://github.com/tauri-apps/tauri) (MIT/Apache-2.0), [libwebp](https://chromium.googlesource.com/webm/libwebp) (BSD-3-Clause) and [oxipng](https://github.com/oxipng/oxipng) (MIT).

@@ -1,0 +1,99 @@
+// Tests the interface in Chromium with a fake bridge: node ui-test.js OUTDIR
+const { chromium } = require('playwright'), path = require('path'), OUT = process.argv[2];
+(async () => {
+  const b = await chromium.launch(); let failures = 0;
+  const check = (n, ok, x = '') => { if (!ok) failures++; console.log(ok ? 'PASS' : 'FAIL', n, x); };
+  await Promise.all(['dark', 'light'].map(async theme => {
+    const p = await b.newPage({ viewport: { width: 384, height: 560 }, deviceScaleFactor: 2, colorScheme: theme });
+    p.on('pageerror', e => check('page error', false, e.message));
+    await p.addInitScript(() => {
+      const L = {}; window.P = []; window.send = (n, d) => L[n]({ payload: d }); window.answer = {};
+      window.__TAURI__ = { core: { invoke: async (n, a) => { P.push([n, a]); const j = answer[n]; if (j === undefined) return; const v = typeof j === 'function' ? await j(a) : j; if (v?.error) throw v.error; return v; } },
+        event: { listen: (n, f) => { L[n] = f; } } };
+    });
+    await p.goto('file://' + path.resolve(__dirname, 'ui/index.html'));
+    const background = theme === 'dark' ? 'linear-gradient(120deg,#16204A,#4A6BE0,#3B2A5C)' : 'repeating-linear-gradient(0deg,#fff 0 20px,#bcc4d6 20px 26px)';
+    await p.addStyleTag({ content: `html{background:${background}!important}` });
+    const shot = async n => { await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/${n}-${theme}.png` }); };
+    const k = (f, a) => p.evaluate(f, a), click = s => p.click(s);
+    const image = await k(() => { const c = document.createElement('canvas'); c.width = 48; c.height = 70; const g = c.getContext('2d'); g.fillStyle = '#4A6BE0'; g.fillRect(0, 0, 48, 70); g.fillStyle = '#E4775F'; g.fillRect(20, 30, 28, 20); return c.toDataURL(); });
+    const S = { paths: ['C:\\a\\Cover-letter.pdf'], name: 'Cover-letter', total: 8.4e6, kind: 'pdf', image, plain: false };
+    const begin = () => k(s => send('drag-start', s), S), dd = (type, x, y) => k(d => send('drag-move', d), { type, position: { x: x * 2, y: y * 2 } });
+    await k(() => { answer.open = async a => { for (const [m, u] of [['small', 7e5], ['balanced', 1.6e6], ['sharp', 4.2e6]]) send('estimate', { turn: a.turn, mode: m, size: u }); return { n: 1, name: 'Cover-letter', total: 8.4e6, kind: 'pdf', ready: true }; };
+      answer.compress = () => new Promise(r => { window.finish = r; }); });
+    await begin(); await shot('1-tab');
+    await dd('over', 350, 280); await shot('2-pick'); check('estimate is shown', (await p.innerText('[data-mode=small]')).includes('about 700 KB'));
+    const r = await p.locator('[data-mode=small]').boundingBox(); await dd('over', r.x + 40, r.y + 40); await shot('3-highlight');
+    check('highlight follows the cursor', await p.locator('.box.active').getAttribute('data-mode') === 'small');
+    await dd('leave', 0, 0); await p.waitForTimeout(250); check('back to the tab when moving away', await p.isVisible('#tab'));
+    await dd('over', 350, 280); await dd('drop', r.x + 40, r.y + 40); await k(() => { send('drag-done'); send('progress', .6); }); await shot('4-working');
+    check('dropping on a box starts right away', await k(() => P.some(x => x[0] === 'compress' && x[1].mode === 'small')));
+    await k(() => finish({ status: 'result', after: 962000, before: 8.4e6, file: ['Cover-letter small.pdf'] })); await shot('5-result');
+    await p.waitForTimeout(400); check('the result stays open', await p.isVisible('#out'));
+    await p.hover('#out'); await p.mouse.down(); await p.mouse.move(100, 200, { steps: 4 }); await p.mouse.up(); check('drag out is called once', await k(() => P.filter(x => x[0] === 'drag_out').length === 1));
+    await click('[data-action=redo]'); await click('[data-mode=limit]'); await shot('6-limit');
+    check('typing is allowed', await k(() => P.filter(x => x[0] === 'typing').at(-1)[1].allowed));
+    await p.fill('#other', '200'); await p.keyboard.press('Enter'); check('typed size is used', await k(() => P.at(-1)[1].kb === 200 || P.some(x => x[1]?.kb === 200)));
+    await k(g => finish({ status: 'blurry', after: 195000, before: 8.4e6, file: [], suggestion: 1e6, sample: g }), image); await shot('7-blurry');
+    await click('.primary'); check('suggestion is used', await k(() => P.filter(x => x[0] === 'compress').at(-1)[1].kb === 1000));
+    await k(() => finish({ status: 'missed', after: 306000, before: 8.4e6, file: [], changed: true })); await shot('8-missed');
+    await k(() => { answer.save = { status: 'result', after: 306000, before: 8.4e6, file: ['x.pdf'] }; }); await click('.primary'); check('saved', await p.isVisible('#out'));
+    await click('.close'); check('closed', await p.isHidden('#panel'));
+    // cancel halfway; the old answer must not appear afterwards
+    await begin(); await dd('drop', 350, 280); await click('[data-mode=sharp]'); await click('[data-action=cancel]'); await k(() => finish({ status: 'result', after: 1, before: 2, file: ['y'] })); await p.waitForTimeout(50);
+    check('cancel goes back to the choices', await p.isVisible('[data-mode=sharp]')); await click('.close');
+    await begin(); await k(() => send('drag-done')); await p.waitForTimeout(650); check('tab disappears when dropped elsewhere', await p.isHidden('#tab'));
+    await k(() => { answer.open = { error: 'locked' }; }); await begin(); await dd('over', 350, 280); await p.waitForTimeout(50); await dd('drop', 350, 280); await shot('9-locked'); check('locked PDF is explained', (await p.innerText('#content')).includes('locked'));
+    // large file: dropped before it has been read
+    await click('.close'); await k(() => { answer.open = () => new Promise(r => { window.opened = r; }); }); await begin(); await dd('over', 350, 280); await dd('drop', r.x + 40, r.y + 40); const n = await k(() => P.filter(x => x[0] === 'compress').length);
+    await k(() => opened({ n: 1, name: 'Large', total: 9e8, ready: true })); await p.waitForTimeout(50); check('waits for a large file, then runs', await k(n => P.filter(x => x[0] === 'compress').length === n + 1, n)); await click('[data-action=cancel]'); await click('.close');
+    await k(g => send('welcome', { autostart: false, image: g }), image); await shot('10-welcome');
+    await click('.close'); await k(s => send('picked', { ...s, name: 'A very long file name that does not fit in the small panel.<b>', plain: true }), S); await shot('11-long');
+    check('long name does not widen the panel', await k(() => content.scrollWidth <= content.clientWidth));
+    // Images
+    await click('.close'); await k(g => { answer.open = async a => { for (const [m, u] of [['small', 183e3], ['balanced', 505e3], ['sharp', 5.2e6]]) send('estimate', { turn: a.turn, mode: m, size: u }); return { n: 1, name: 'IMG_2041', total: 5.2e6, kind: 'image', mini: g, ready: true }; }; }, image);
+    await k(s => send('picked', { ...s, paths: ['C:\\a\\IMG_2041.png'], name: 'IMG_2041', total: 5.2e6, kind: 'image' }), S); await shot('12-photo'); check('pointless level is marked', (await p.innerText('[data-mode=sharp]')).includes('no smaller'));
+    await click('[data-mode=limit]'); await shot('13-limit-photo'); check('limits for images', await p.isVisible('[data-kb="100"]')); await click('[data-kb="100"]');
+    await k(g => finish({ status: 'blurry', after: 98000, before: 5.2e6, file: [], suggestion: 15e4, sample: g }), image); await shot('14-blurry'); check('image warning', (await p.innerText('#content')).includes('blurry'));
+    await click('.primary'); await k(() => finish({ status: 'result', after: 183000, before: 5.2e6, file: ['IMG_2041 small.jpg'], note: 'PNG photos are saved as JPG, which is much smaller.' })); await shot('15-result-photo'); await click('.close');
+    await k(() => { answer.open = { error: 'animated' }; }); await k(s => send('picked', { ...s, kind: 'mixed', paths: ['a', 'b'] }), S); await shot('16-animated'); check('animated image is explained', (await p.innerText('#content')).includes('Animated'));
+    // Merge PDFs
+    await click('.close'); const D = { 'C:\\a\\2 Diploma.pdf': 2, 'C:\\a\\10 Certificate.pdf': 4, 'C:\\a\\1 Job application letter with a long name.pdf': 1, 'C:\\b\\ID card.pdf': 1 };
+    await k(D => { answer.open = async () => ({ n: 3, total: 4.1e6, kind: 'pdf', ready: true }); answer.list = async a => a.paths.map(j => ({ path: j, name: j.split('\\').pop().replace('.pdf', ''), ...(D[j] ? { pages: D[j] } : { error: 'locked' }) })); answer.merge = () => new Promise(r => { window.finish = r; }); }, D);
+    const J = Object.keys(D), name = () => p.locator('.row .name').allInnerTexts(), brief = async () => (await name()).map(s => s.split(' ')[0]).join();
+    await k(s => send('drag-start', s), { ...S, paths: J.slice(0, 3), total: 4.1e6 }); await dd('over', 350, 280); await p.waitForTimeout(250);
+    const q = await p.locator('[data-mode=merge]').boundingBox(); await dd('over', q.x + 50, q.y + 20); await shot('20-pick-merge'); check('merge box is highlighted', await p.locator('.box.active').getAttribute('data-mode') === 'merge');
+    await dd('drop', q.x + 50, q.y + 20); await k(() => send('drag-done')); await shot('21-list'); check('sorted by name, numbers in order', await brief() === '1,2,10', await brief());
+    await p.waitForTimeout(400); check('list stays open', await p.isVisible('.list'));
+    const br = n => p.locator('.row').nth(n).boundingBox(); let x = await br(2);
+    await p.mouse.move(x.x + 20, x.y + 25); await p.mouse.down(); await p.mouse.move(x.x + 22, x.y - 85, { steps: 8 }); await shot('22-moving'); await p.mouse.up(); check('row dragged up', await brief() === '10,1,2', await brief());
+    await p.focus('.row[data-i="0"]'); await p.keyboard.press('ArrowDown'); check('moved with the arrow key', await brief() === '1,10,2', await brief());
+    await k(j => send('drag-add', { paths: j }), ['C:\\b\\photo.jpg']); await dd('over', 250, 300); await dd('drop', 250, 300); check('images stay out of the list', (await name()).length === 3);
+    await k(j => send('drag-add', { paths: j }), ['C:\\b\\Secret.pdf', J[3]]); await dd('over', 250, 300); await shot('23-adding'); await dd('drop', 250, 300); await k(() => send('drag-done')); await shot('24-added');
+    check('added at the bottom, the locked one is named', await brief() === '1,10,2,ID' && (await p.innerText('#content')).includes('Secret was skipped because it needs a password'), await brief());
+    await p.waitForTimeout(400); await p.hover('.row[data-i="1"]'); await shot('25-remove'); await click('[data-remove="1"]'); check('one file removed', await brief() === '1,2,ID');
+    await click('[data-action=mergeNow]'); await k(() => send('progress', .4)); await shot('26-working'); check('order is sent', await k(() => P.filter(x => x[0] === 'merge').at(-1)[1].paths.map(s => s.split('\\').pop()[0]).join('')) === '12I');
+    await click('[data-action=cancel]'); check('cancel goes back to the list', (await name()).length === 3); await click('[data-action=mergeNow]');
+    await k(() => finish({ status: 'result', after: 1.23e6, before: 1.4e6, pages: 4, file: ['1 Job application letter with a long name merged.pdf'] })); await shot('27-result'); await click('[data-action=redo]'); check('Redo goes back to the list', (await name()).length === 3);
+    await k(j => send('add', j), [...J, ...J]); await k(() => { k.list[0].signed = true; k.info = 'A file name that is rather long for one line was skipped because it needs a password.'; show('merge'); }); await shot('28-many'); check('long list fits', await k(() => panel.offsetHeight <= innerHeight - 16), await k(() => panel.offsetHeight)); await click('.close');
+    await k(() => { answer.list = async a => a.paths.map(j => ({ path: j, name: 'Cover-letter', pages: 12 })); }); await k(s => send('picked', s), S); await k(() => { answer.open = async () => ({ n: 1, name: 'Document', total: 9e5, kind: 'pdf', ready: true }); }); await click('[data-mode=merge]'); await shot('29-one'); check('one PDF: button waits', await p.isDisabled('[data-action=mergeNow]')); await click('.close');
+    // Every screen in both languages: nothing may stick out, and the panel must fit the window
+    for (const lang of ['id', 'en']) {
+      await k(s => send('picked', s), S); await k(l => send('language', l), lang);
+      const bad = await k(g => {
+        const out = [], result = { before: 184.4e6, after: 162.3e6, file: ['a.pdf', 'b.pdf'], sample: g, suggestion: 164e6, note: say.skippedMany(12) + ' ' + say.noSmaller, changed: true };
+        for (const kind of ['pdf', 'image', 'mixed']) for (const n of [1, 12]) for (const name of Object.keys(SCREENS)) {
+          Object.assign(k, { file: { n, name: 'Cover-letter', total: 184.4e6, kind, signed: true, ready: true }, estimate: { small: 162.3e6, balanced: 164.4e6, sharp: 184e6 }, mode: { mode: 'limit', kb: 160000 }, result, error: say.errors.locked, info: say.skippedLocked('Cover-letter'),
+            list: Array.from({ length: n }, (_, i) => ({ name: 'File ' + i, pages: 120, signed: true })) });
+          show(name);
+          for (const e of content.querySelectorAll('button, .title, .dim, label')) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push(`${name} ${kind} ${n}: ${e.textContent.slice(0, 40)}`);
+          if (content.scrollWidth > content.clientWidth || panel.offsetHeight > innerHeight - 16) out.push(`${name} ${kind} ${n}: ${content.scrollWidth}x${panel.offsetHeight}`);
+        }
+        return out;
+      }, image).catch(e => [e.message]);
+      check(`all screens fit (${lang})`, !bad.length, bad.join('\n'));
+      await k(s => { hide(); send('picked', s); }, S); await shot(`30-pick-${lang}`); check(`language switched (${lang})`, (await p.innerText('[data-mode=small]')).includes(lang === 'id' ? 'Paling kecil' : 'Smallest')); await k(() => hide());
+    }
+  }));
+  await b.close(); process.exit(failures ? 1 : 0);
+})();

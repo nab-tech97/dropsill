@@ -1,0 +1,22 @@
+[package]
+name = "engine"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "File engine: compresses and merges PDFs and images without internet"
+
+[dependencies]
+qpdf = { version = "0.3", features = ["vendored"] }
+rayon = "1"
+zune-jpeg = "0.5"
+zune-core = "0.5"
+jpeg-encoder = { version = "0.7", features = ["simd"] }
+fast_image_resize = "6"
+hayro-jpeg2000 = "0.6"
+libdeflater = "1"
+png = "0.18"
+oxipng = { version = "10", default-features = false, features = ["parallel"] }
+exoquant = "0.2"
+image-webp = "0.2"
+# Only for writing; untrusted files are read with image-webp, which is pure Rust
+libwebp-sys = "0.14"

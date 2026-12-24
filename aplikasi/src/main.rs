@@ -43,6 +43,10 @@ pub fn pilih_file(app: &AppHandle) {
         if jalur.is_empty() {
             return;
         }
+        if kerja::MENDAFTAR.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = a.emit("tambah", jalur);
+            return;
+        }
         let (gambar, polos) = layar::siapkan(&a);
         let mut d = kerja::ringkas(&jalur);
         d["gambar"] = json!(gambar);
@@ -59,7 +63,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(kerja::Meja::default())
         .invoke_handler(tauri::generate_handler![
-            kerja::siap, kerja::buka, kerja::kompres, kerja::simpan, kerja::batal, kerja::folder, kerja::seret_keluar,
+            kerja::siap, kerja::buka, kerja::kompres, kerja::daftar, kerja::gabung, kerja::simpan, kerja::batal, kerja::folder, kerja::seret_keluar,
             kerja::area, kerja::ketik, kerja::sembunyi, kerja::pilihfile, kerja::otomatis
         ])
         .setup(|app| {

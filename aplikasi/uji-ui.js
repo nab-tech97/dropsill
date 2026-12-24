@@ -57,6 +57,26 @@ const { chromium } = require('playwright'), path = require('path'), OUT = proces
     await k(g => jadi({ status: 'sulit', baru: 98000, lama: 5.2e6, file: [], saran: 15e4, contoh: g }), gambar); await foto('14-buram'); cek('peringatan gambar', (await p.innerText('#badan')).includes('buram'));
     await klik('.utama'); await k(() => jadi({ status: 'hasil', baru: 183000, lama: 5.2e6, file: ['IMG_2041 kecil.jpg'], catatan: 'Foto PNG disimpan sebagai JPG supaya jauh lebih kecil.' })); await foto('15-hasil-foto'); await klik('.tutup');
     await k(() => { jawab.buka = { galat: 'animasi' }; }); await k(s => kirim('dipilih', { ...s, jenis: 'campur', jalur: ['a', 'b'] }), S); await foto('16-animasi'); cek('gambar bergerak dijelaskan', (await p.innerText('#badan')).includes('bergerak'));
+    // Gabung PDF
+    await klik('.tutup'); const D = { 'C:\\a\\2 Ijazah.pdf': 2, 'C:\\a\\10 Sertifikat.pdf': 4, 'C:\\a\\1 Surat lamaran kerja yang namanya panjang.pdf': 1, 'C:\\b\\KTP.pdf': 1 };
+    await k(D => { jawab.buka = async () => ({ n: 3, total: 4.1e6, jenis: 'pdf', siap: true }); jawab.daftar = async a => a.jalur.map(j => ({ jalur: j, nama: j.split('\\').pop().replace('.pdf', ''), ...(D[j] ? { hal: D[j] } : { galat: 'sandi' }) })); jawab.gabung = () => new Promise(r => { window.jadi = r; }); }, D);
+    const J = Object.keys(D), nama = () => p.locator('.baris .nama').allInnerTexts(), pendek = async () => (await nama()).map(s => s.split(' ')[0]).join();
+    await k(s => kirim('seret-mulai', s), { ...S, jalur: J.slice(0, 3), total: 4.1e6 }); await dd('over', 350, 280); await p.waitForTimeout(250);
+    const q = await p.locator('[data-mode=gabung]').boundingBox(); await dd('over', q.x + 50, q.y + 20); await foto('20-pilih-gabung'); cek('kotak Gabung tersorot', await p.locator('.kotak.aktif').getAttribute('data-mode') === 'gabung');
+    await dd('drop', q.x + 50, q.y + 20); await k(() => kirim('seret-selesai')); await foto('21-daftar'); cek('urut menurut nama, angka benar', await pendek() === '1,2,10', await pendek());
+    await p.waitForTimeout(400); cek('daftar tetap terbuka', await p.isVisible('.daftar'));
+    const br = n => p.locator('.baris').nth(n).boundingBox(); let x = await br(2);
+    await p.mouse.move(x.x + 20, x.y + 25); await p.mouse.down(); await p.mouse.move(x.x + 22, x.y - 85, { steps: 8 }); await foto('22-memindah'); await p.mouse.up(); cek('geser baris ke atas', await pendek() === '10,1,2', await pendek());
+    await p.focus('.baris[data-i="0"]'); await p.keyboard.press('ArrowDown'); cek('pindah dengan panah', await pendek() === '1,10,2', await pendek());
+    await k(j => kirim('seret-tambah', { jalur: j }), ['C:\\b\\foto.jpg']); await dd('over', 250, 300); await dd('drop', 250, 300); cek('gambar tidak masuk daftar', (await nama()).length === 3);
+    await k(j => kirim('seret-tambah', { jalur: j }), ['C:\\b\\Rahasia.pdf', J[3]]); await dd('over', 250, 300); await foto('23-menambah'); await dd('drop', 250, 300); await k(() => kirim('seret-selesai')); await foto('24-bertambah');
+    cek('tambahan di bawah, yang terkunci disebut', await pendek() === '1,10,2,KTP' && (await p.innerText('#badan')).includes('Rahasia dilewati karena dikunci'), await pendek());
+    await p.waitForTimeout(400); await p.hover('.baris[data-i="1"]'); await foto('25-keluarkan'); await klik('[data-buang="1"]'); cek('keluarkan satu file', await pendek() === '1,2,KTP');
+    await klik('[data-aksi=gabungkan]'); await k(() => kirim('progres', .4)); await foto('26-proses'); cek('urutan dikirim', await k(() => P.filter(x => x[0] === 'gabung').at(-1)[1].jalur.map(s => s.split('\\').pop()[0]).join('')) === '12K');
+    await klik('[data-aksi=batal]'); cek('batal kembali ke daftar', (await nama()).length === 3); await klik('[data-aksi=gabungkan]');
+    await k(() => jadi({ status: 'hasil', baru: 1.23e6, lama: 1.4e6, halaman: 4, file: ['1 Surat lamaran kerja yang namanya panjang gabungan.pdf'] })); await foto('27-hasil'); await klik('[data-aksi=ulangi]'); cek('Ulangi kembali ke daftar', (await nama()).length === 3);
+    await k(j => kirim('tambah', j), [...J, ...J]); await k(() => { k.daftar[0].tanda = true; k.info = 'Nama file yang agak panjang sekali untuk satu baris dilewati karena dikunci kata sandi.'; tampil('gabung'); }); await foto('28-banyak'); cek('daftar panjang muat', await k(() => panel.offsetHeight <= innerHeight - 16), await k(() => panel.offsetHeight)); await klik('.tutup');
+    await k(() => { jawab.daftar = async a => a.jalur.map(j => ({ jalur: j, nama: 'Berkas-lamaran', hal: 12 })); }); await k(s => kirim('dipilih', s), S); await k(() => { jawab.buka = async () => ({ n: 1, nama: 'Berkas', total: 9e5, jenis: 'pdf', siap: true }); }); await klik('[data-mode=gabung]'); await foto('29-satu'); cek('satu PDF: tombol menunggu', await p.isDisabled('[data-aksi=gabungkan]')); await klik('.tutup');
   }));
   await b.close(); process.exit(gagal ? 1 : 0);
 })();

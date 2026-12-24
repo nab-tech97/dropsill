@@ -144,6 +144,15 @@ fn tampilkan(app: &AppHandle, file: Vec<PathBuf>) {
     if kerja::sedang_bekerja(app) {
         return;
     }
+    if kerja::MENDAFTAR.load(Relaxed) {
+        // Panelnya tetap di tempat; file baru masuk ke daftar yang sedang terbuka
+        AKTIF.store(true, Relaxed);
+        let _ = app.emit("seret-tambah", kerja::ringkas(&file));
+        if !TURUN.load(Relaxed) {
+            let _ = app.emit("seret-selesai", ());
+        }
+        return;
+    }
     let (gambar, polos) = layar::siapkan(app);
     AKTIF.store(true, Relaxed);
     let mut d = kerja::ringkas(&file);

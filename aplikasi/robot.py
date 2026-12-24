@@ -131,6 +131,19 @@ def uji_gambar():
     p = area('panel', d); d = len(isi()); w = item('berkas.pdf'); w = (w[0], w[1]+230); geser(p[0]+150, p[1]+130, 10); time.sleep(.2); tekan(); geser(p[0]+60, p[1]+140, 10); time.sleep(.3); foto('64_seret_gambar', True); U.keybd_event(27, 1, 0, 0); time.sleep(.07); U.keybd_event(27, 1, 2, 0); time.sleep(.3); lepas(); time.sleep(.5); cek('Esc saat menyeret hasil tidak menutup panel', 'SEMBUNYI' not in isi()[d:]); tutup()
     x = [item(n) for n in ('berkas.pdf', 'fotohp.jpg', 'palsu.png')]; klik(*x[0]); U.keybd_event(17, 0, 0, 0); klik(*x[1]); klik(*x[2]); time.sleep(.9); d = len(isi()); geser(x[2][0]+2, x[2][1], 3); tekan(); U.keybd_event(17, 0, 2, 0); geser(x[2][0]+80, x[2][1]+30, 14)
     p = ke_panel(d); time.sleep(1.2); foto('65_campur'); ke_kotak(p, 'seimbang'); d = len(isi()); lepas(); tunggu(r'TERSIMPAN .+\n(?:.*\n)*?TERSIMPAN (.+)', d); time.sleep(.8); foto('66_campur_hasil'); h = ada(d); cek('PDF dan gambar sekaligus, yang rusak dilewati', sorted(a.suffix for a in h) == ['.jpg', '.pdf'], str([a.name for a in h])); tutup()
+def uji_gabung():
+    F = KERJA.parent/'uji-gabung'; F.mkdir(exist_ok=True); [x.unlink() for x in F.iterdir()]
+    for n, l in (('1 surat', [300]), ('2 ijazah', [310, 311]), ('10 sertifikat', [320, 321, 322]), ('ktp', [330])):
+        w = PdfWriter(); [w.add_blank_page(a, 400) for a in l]; w.write(F/f'{n}.pdf')
+    for x in Desktop(backend='uia').windows(class_name='CabinetWClass'): U.PostMessageW(W.HWND(x.handle), 0x10, 0, 0)
+    time.sleep(2); subprocess.Popen(['explorer.exe', str(F)]); time.sleep(4); lebar = lambda f: [int(h.mediabox.width) for h in PdfReader(f).pages]
+    x = [item(f'{n}.pdf') for n in ('1 surat', '2 ijazah', '10 sertifikat')]; klik(*x[0]); U.keybd_event(17, 0, 0, 0); klik(*x[1]); klik(*x[2]); time.sleep(.9); d = len(isi()); geser(x[2][0]+2, x[2][1], 3); tekan(); U.keybd_event(17, 0, 2, 0); geser(x[2][0]+80, x[2][1]+30, 14)
+    p = ke_panel(d); time.sleep(.6); geser(p[0]+150, p[1]+p[3]-46, 12); time.sleep(.25); foto('70_gabung_pilih'); d = len(isi()); lepas(); time.sleep(1); p = area('panel', d); foto('71_daftar')
+    geser(p[0]+40, p[1]+88+120, 10); tekan(); geser(p[0]+42, p[1]+84, 20); time.sleep(.3); foto('72_memindah'); lepas(); time.sleep(.4); foto('73_dipindah')
+    d = angkat('ktp.pdf'); time.sleep(.5); cek('Panel daftar tetap di tempat saat menyeret PDF lain', 'AREA tab' not in isi()[d:] and milik_widget(p[0]+150, p[1]+30)); geser(p[0]+150, p[1]+150, 25); time.sleep(.3); foto('74_menambah', True); d = len(isi()); lepas(); time.sleep(1); p = area('panel', d); foto('75_ditambah')
+    d = len(isi()); klik(p[0]+150, p[1]+p[3]-44); f = tunggu(r'TERSIMPAN (.+)', d); time.sleep(.7); foto('76_gabung_hasil'); f = Path(f.strip()) if f else None; l = lebar(f) if f else []
+    cek('Gabung 4 PDF, urutannya sesuai geseran', l == [320, 321, 322, 300, 310, 311, 330], f'{f and f.name} {l}'); cek('Keempat file asli tetap ada', len(list(F.glob('*.pdf'))) == 5); tutup()
+    p = ke_panel(angkat('ktp.pdf')); geser(p[0]+150, p[1]+p[3]-46, 12); d = len(isi()); lepas(); time.sleep(1); p = area('panel', d); foto('77_satu'); klik(p[0]+p[2]-27, p[1]+27); time.sleep(.5); d = angkat('ktp.pdf'); cek('Setelah daftar ditutup, tab muncul lagi seperti biasa', bool(area('tab', d, 5))); U.keybd_event(27, 1, 0, 0); time.sleep(.07); U.keybd_event(27, 1, 2, 0); time.sleep(.2); lepas()
 def uji_diam():
     ps = [q for p in pid_widget() for q in [psutil.Process(p), *psutil.Process(p).children(recursive=True)]]; [q.cpu_percent() for q in ps]; time.sleep(6)
     c = sum(q.cpu_percent() for q in ps); inti = psutil.Process(min(pid_widget())); m = sum(q.memory_info().private for q in ps)/1e6
@@ -146,7 +159,7 @@ b = jalan(uji_utama, True)
 if b: jalan(uji_keluar, b)
 for f in (uji_bukan_pdf, uji_esc, uji_pindah, uji_batas): jalan(f)
 jalan(uji_galat, 'terkunci.pdf', 'terkunci'); jalan(uji_galat, 'rusak.pdf', 'rusak')
-tema(False); jalan(uji_utama, False); jalan(tutup); jalan(uji_banyak); jalan(uji_gambar); jalan(uji_diam)
+tema(False); jalan(uji_utama, False); jalan(tutup); jalan(uji_banyak); jalan(uji_gambar); jalan(uji_gabung); jalan(uji_diam)
 cek('Program tidak pernah mati', app.poll() is None, str(app.poll())); app.terminate(); print('LOG', isi()[-3000:])
 for f in sorted(HASIL.glob('*.png')):
     im = Image.open(f); q = 60 if im.width > 500 else 88; b = io.BytesIO(); im.save(b, 'JPEG', quality=q); print(f'GAMBAR {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)

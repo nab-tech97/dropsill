@@ -1,9 +1,21 @@
-//! Alat baris perintah untuk menguji mesin: mesin masuk keluar <kecil|seimbang|tajam|KB>
+//! Alat baris perintah untuk menguji mesin: mesin gabung keluar.pdf a.pdf b.pdf ..., atau mesin masuk keluar <kecil|seimbang|tajam|KB>
 use mesin::{Berkas, Kendali, Mode};
 use std::{sync::atomic::AtomicBool, time::Instant};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
+    if a[1] == "gabung" {
+        let b: Vec<_> = a[3..].iter().map(|p| mesin::Bagian { nama: std::path::Path::new(p).file_stem().unwrap().to_string_lossy().into(), data: std::fs::read(p).unwrap() }).collect();
+        let (t, batal) = (Instant::now(), AtomicBool::new(false));
+        match mesin::gabung(&b, &Kendali { progres: &|_| {}, batal: &batal }) {
+            Ok(d) => {
+                println!("Selesai|{} byte|{} ms", d.len(), t.elapsed().as_millis());
+                std::fs::write(&a[2], d).unwrap()
+            }
+            Err(e) => println!("GALAT|{e:?}"),
+        }
+        return;
+    }
     let mode = match a[3].as_str() {
         "kecil" => Mode::Kecil,
         "seimbang" => Mode::Seimbang,

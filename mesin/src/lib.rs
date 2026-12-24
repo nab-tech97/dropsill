@@ -1,9 +1,11 @@
 //! Kompres PDF dan gambar di komputer sendiri. Di PDF hanya gambarnya yang dikecilkan, teks dan garis tidak disentuh.
 mod foto;
+mod gabung;
 mod gambar;
 mod isi;
 
 pub use foto::{Format, Foto};
+pub use gabung::{gabung, periksa, Bagian};
 use gambar::{mekarkan, padatkan, Sumber};
 use qpdf::{ObjectStreamMode, QPdf, QPdfDictionary, QPdfObject, QPdfObjectLike, QPdfObjectType as Jenis, QPdfStream, StreamDecodeLevel};
 use rayon::prelude::*;
@@ -163,6 +165,13 @@ fn rusak(e: qpdf::QPdfError) -> Galat {
     }
 }
 
+/// Angka ratusan digit membuat sebagian pembaca PDF gagal membaca seluruh kelompok objek yang memuatnya
+fn cara_simpan(b: &[u8]) -> ObjectStreamMode {
+    match b.chunk_by(|a, b| a.is_ascii_digit() == b.is_ascii_digit()).any(|c| c.len() > 250 && c[0].is_ascii_digit()) {
+        true => ObjectStreamMode::Disable,
+        false => ObjectStreamMode::Generate,
+    }
+}
 fn kamus(o: Option<QPdfObject>) -> Option<QPdfDictionary> {
     o.filter(|o| o.get_type() == Jenis::Dictionary).map(Into::into)
 }
@@ -179,6 +188,9 @@ fn larik(o: Option<QPdfObject>) -> Option<Vec<QPdfObject>> {
 }
 fn angka_larik(o: Option<QPdfObject>) -> Vec<f64> {
     larik(o).unwrap_or_default().into_iter().filter(|o| matches!(o.get_type(), Jenis::Integer | Jenis::Real)).map(|o| qpdf::QPdfScalar::from(o).as_f64()).collect()
+}
+fn bertanda(pdf: &QPdf) -> bool {
+    pdf.get_root().and_then(|r| kamus(r.get("/AcroForm"))).and_then(|f| angka(&f, "/SigFlags")).is_some_and(|v| v as i64 & 1 == 1)
 }
 fn saringan(d: &QPdfDictionary) -> Vec<String> {
     nama(d, "/Filter").map(|n| vec![n]).unwrap_or_else(|| larik(d.get("/Filter")).unwrap_or_default().iter().map(|o| o.as_name()).collect())
@@ -291,7 +303,7 @@ impl Dokumen {
                 (p.len() < b.len()).then_some((id, p))
             })
             .collect();
-        let bertanda_tangan = pdf.get_root().and_then(|r| kamus(r.get("/AcroForm"))).and_then(|f| angka(&f, "/SigFlags")).is_some_and(|v| v as i64 & 1 == 1);
+        let bertanda_tangan = bertanda(&pdf);
         let mut dok = Dokumen { asli, gambar, padat, dasar: 0, halaman: halaman.len() as u32, bertanda_tangan, scan };
         dok.dasar = dok.tulis(&[])?.len();
         Ok(dok)
@@ -344,7 +356,7 @@ impl Dokumen {
             h.remove("/Thumb");
             h.remove("/PieceInfo");
         }
-        pdf.writer().compress_streams(true).object_stream_mode(ObjectStreamMode::Generate).write_to_memory().map_err(rusak)
+        pdf.writer().compress_streams(true).object_stream_mode(cara_simpan(&self.asli)).write_to_memory().map_err(rusak)
     }
 
     fn ubah(&self, i: usize, s: Setelan) -> Option<Baru> {

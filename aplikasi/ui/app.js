@@ -9,11 +9,14 @@ const FOLDER = ikon('<path d="M4 7a2 2 0 0 1 2-2h3.5l2 2.500H18a2 2 0 0 1 2 2V17
 const ULANG = ikon('<path d="M5 12a7 7 0 1 0 2.200-5.100M5 4v4h4"/>', 18);
 const AWAS = ikon('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', 24, 1.8);
 const TUTUP = `<button class="tutup" data-aksi="tutup" aria-label="Tutup">${ikon('<path d="M7 7l10 10M17 7L7 17"/>', 18, 1.8)}</button>`;
+const SILANG = ikon('<path d="M7 7l10 10M17 7L7 17"/>', 16, 1.8);
 const kertas = (t, warna) => `<svg role="img" aria-label="${t}" width="30" height="36" viewBox="0 0 40 48" style="filter:drop-shadow(0 3px 6px rgba(0,0,0,.22))"><path d="M6 1h20l12 12v29a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5V6a5 5 0 0 1 5-5z" fill="#FFF"/><path d="M26 1l12 12H30a4 4 0 0 1-4-4z" fill="#D4D8E2"/><text x="19.500" y="36" text-anchor="middle" font-size="12" font-weight="700" fill="${warna}">${t}</text></svg>`;
-const PDF = kertas('PDF', '#D92D3A');
+const PDF = kertas('PDF', '#D92D3A'), KERTAS_KECIL = PDF.replace('width="30" height="36"', 'width="20" height="24"');
 const GAMBAR = '<svg role="img" aria-label="Gambar" width="30" height="36" viewBox="0 0 40 48" style="filter:drop-shadow(0 3px 6px rgba(0,0,0,.22))"><path d="M6 1h20l12 12v29a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5V6a5 5 0 0 1 5-5z" fill="#FFF"/><path d="M26 1l12 12H30a4 4 0 0 1-4-4z" fill="#D4D8E2"/><circle cx="12.500" cy="21" r="3.500" fill="#F2A33A"/><path d="M6 40l9-11 6 7 4-5 8 9z" fill="#1E9E6A"/></svg>';
 const lembar = (w, h) => `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none"><rect x="4" y="2" width="18" height="22" rx="4" stroke="currentColor" stroke-opacity=".6" stroke-width="1.4"/><rect x="${13 - w / 2}" y="${21.5 - h}" width="${w}" height="${h}" rx="2" fill="currentColor"/></svg>`;
 const UKUR = '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 8h18M4 18h18"/><circle cx="16" cy="8" r="3" fill="currentColor"/><circle cx="9" cy="18" r="3" fill="currentColor"/></svg>';
+const GABUNG = ikon('<rect x="4" y="8" width="11" height="12" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3"/>');
+const PEGANG = `<svg aria-hidden="true" width="12" height="18" viewBox="0 0 12 18" fill="currentColor">${[3, 9, 15].map(y => `<circle cx="3" cy="${y}" r="1.5"/><circle cx="9" cy="${y}" r="1.5"/>`).join('')}</svg>`;
 const TINGKAT = [['kecil', lembar(6, 8), 'Paling kecil'], ['seimbang', lembar(9, 12), 'Seimbang'], ['tajam', lembar(13, 17), 'Paling tajam'], ['batas', UKUR, 'Batas ukuran']];
 
 const aman = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -28,7 +31,7 @@ const teksUkuran = b => ukuran(b).join(' ');
 // ---------- Keadaan ----------
 let k = kosong();
 function kosong() {
-  return { layar: 'sembunyi', menyeret: false, dilepas: false, file: null, taksir: {}, mode: null, sorot: null, hasil: null, buka: 0 };
+  return { layar: 'sembunyi', menyeret: false, dilepas: false, file: null, taksir: {}, mode: null, sorot: null, hasil: null, buka: 0, daftar: null, tambah: null, info: '' };
 }
 let giliran = 0, tunda = 0, pintaBuka = 0;
 
@@ -46,7 +49,15 @@ const LAYAR = {
       return `<button class="kotak ${(k.sorot ?? 'seimbang') === m ? 'aktif' : ''}" data-mode="${m}">${i}<span><b>${t}</b><small>${s}</small></span></button>`;
     }).join('');
     const ttd = k.file.tanda ? '<span class="redup">PDF ini bertanda tangan digital. Tanda tangannya tidak berlaku lagi di salinan yang dikecilkan.</span>' : '';
-    return kepala() + `<div class="dua">${kotak}</div>` + ttd;
+    const gabung = k.file.jenis === 'pdf' ? `<button class="kotak lebar ${k.sorot === 'gabung' ? 'aktif' : ''}" data-mode="gabung">${GABUNG}<b>${k.file.n > 1 ? 'Gabung jadi satu' : 'Gabung dengan PDF lain'}</b></button>` : '';
+    return kepala() + `<div class="dua">${kotak}${gabung}</div>` + ttd;
+  },
+  gabung() {
+    const d = k.daftar, n = d.length;
+    const baris = d.map((f, i) => `<li class="baris" data-i="${i}" tabindex="0" aria-label="${aman(f.nama)}, ${f.hal} halaman, urutan ${i + 1} dari ${n}. Panah atas atau bawah untuk memindah.">${PEGANG}${KERTAS_KECIL}<span class="nama">${aman(f.nama)}</span><span class="hal">${f.hal} hal</span><button data-buang="${i}" aria-label="Keluarkan ${aman(f.nama)}">${SILANG}</button></li>`).join('');
+    return `<div class="tajuk">Gabung ${n || ''} PDF</div><div class="tumpuk rapat">${n ? `<ol class="daftar ${k.info || d.some(f => f.tanda) ? 'pendek' : ''}">${baris}</ol>` : ''}<button class="taruh" data-aksi="pilihfile">${k.membaca ? 'Membaca…' : 'Lepas PDF lain di sini'}</button></div>
+      ${k.info ? `<span class="redup">${aman(k.info)}</span>` : ''}${d.some(f => f.tanda) ? '<span class="redup">Tanda tangan digital tidak berlaku lagi di PDF gabungan.</span>' : ''}
+      <button class="utama" data-aksi="gabungkan" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Tambah PDF dulu' : 'Gabungkan'}</button>`;
   },
   batas() {
     const p = (foto() ? [100, 200, 500, 1000] : [200, 500, 1000, 2000]).map(v => `<button class="pil" data-kb="${v}">${teksUkuran(v * 1000)}</button>`).join('');
@@ -56,12 +67,12 @@ const LAYAR = {
   },
   proses() {
     return `<div><div class="cincin"><svg width="124" height="124" role="img" aria-label="Kemajuan"><circle cx="62" cy="62" r="52"/><circle class="maju" cx="62" cy="62" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg><span>0%</span></div>
-      <div class="tengah redup" style="padding-top:14px;font-size:14px">${{ kecil: 'Mengecilkan ke ukuran paling kecil', seimbang: 'Mengecilkan dengan mutu seimbang', tajam: 'Mengecilkan, gambar tetap tajam' }[k.mode.mode] ?? `Mengecilkan ke ${teksUkuran(k.mode.kb * 1000)}`}</div></div>
+      <div class="tengah redup" style="padding-top:14px;font-size:14px">${{ gabung: `Menggabungkan ${k.daftar?.length} PDF`, kecil: 'Mengecilkan ke ukuran paling kecil', seimbang: 'Mengecilkan dengan mutu seimbang', tajam: 'Mengecilkan, gambar tetap tajam' }[k.mode.mode] ?? `Mengecilkan ke ${teksUkuran(k.mode.kb * 1000)}`}</div></div>
       <button class="kedua" data-aksi="batal">Batal</button>`;
   },
   hasil() {
     const h = k.hasil, [a, s] = ukuran(h.baru);
-    return `<div class="tengah"><div class="angka"><b>${a}</b>${s}</div><span class="redup" style="font-size:14px">dari ${teksUkuran(h.lama)}</span></div>
+    return `<div class="tengah"><div class="angka"><b>${h.halaman ?? a}</b>${h.halaman ? 'halaman' : s}</div><span class="redup" style="font-size:14px">${h.halaman ? `${k.daftar.length} PDF jadi satu, ${a} ${s}` : `dari ${teksUkuran(h.lama)}`}</span></div>
       <button class="keluar" id="keluar">${lambang()}<div><b>Seret ke mana saja</b><small>${h.file.length > 1 ? `${h.file.length} file` : aman(h.file[0])}</small></div></button>
       ${h.catatan ? `<span class="redup">${aman(h.catatan)}</span>` : ''}
       <div class="dua" style="margin:0"><button class="kedua" data-aksi="folder">${FOLDER}Folder</button><button class="kedua" data-aksi="ulangi">${ULANG}Ulangi</button></div>`;
@@ -101,11 +112,14 @@ function tampil(layar) {
   if (!panel.hidden) badan.innerHTML = LAYAR[layar]() + (k.menyeret ? '' : TUTUP);
   if (panel.hidden && layar === 'sembunyi') badan.innerHTML = '';
   potret();
-  // Hanya bagian yang terlihat yang menangkap mouse; sisanya tembus ke jendela di belakang
-  const r = (tab.hidden ? panel : tab), w = r.offsetWidth, h = r.offsetHeight;
-  if (layar !== 'sembunyi') panggil('area', { x: innerWidth - w - (tab.hidden ? 16 : 0), y: (innerHeight - h) / 2, w, h, panel: tab.hidden });
+  if (layar !== 'sembunyi') lapor();
   if ((layar === 'batas') !== (lama === 'batas')) panggil('ketik', { boleh: layar === 'batas' });
   if (layar === 'batas') setTimeout(() => $('#lain')?.focus(), 60);
+}
+/** Hanya bagian yang terlihat yang menangkap mouse; sisanya tembus ke jendela di belakang */
+function lapor() {
+  const layar = k.layar, r = (tab.hidden ? panel : tab), w = r.offsetWidth, h = r.offsetHeight;
+  panggil('area', { x: innerWidth - w - (tab.hidden ? 16 : 0), y: (innerHeight - h) / 2, w, h, panel: tab.hidden, daftar: layar === 'gabung' || (!!k.daftar && layar === 'proses') });
 }
 /** Potongan gambar layar yang buram harus sejajar dengan layar aslinya */
 function potret() {
@@ -157,7 +171,94 @@ async function mulai(mode) {
   } catch (e) { if (g === giliran && e !== 'batal') galat(e); }
 }
 const galat2 = () => tampil('galat');
-function pilihMode(m) { m === 'batas' ? tampil('batas') : mulai({ mode: m }); }
+function pilihMode(m) { m === 'gabung' ? bukaDaftar() : m === 'batas' ? tampil('batas') : mulai({ mode: m }); }
+
+// ---------- Gabung PDF ----------
+const urut = v => [...v].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+function bukaDaftar() {
+  if (k.galat && k.file.n === 1) return galat2();
+  giliran++; pintaBuka = 0;
+  Object.assign(k, { daftar: [], galat: null, mode: { mode: 'gabung' } });
+  return tambahkan(k.jalur);
+}
+/** File baru selalu masuk di bawah; yang tidak bisa dipakai disebutkan namanya */
+async function tambahkan(jalur) {
+  const pdf = urut(jalur.filter(p => /\.pdf$/i.test(p))), g = giliran;
+  if (!pdf.length) return;
+  k.membaca = (k.membaca ?? 0) + 1; k.info = '';
+  tampil('gabung');
+  try {
+    const v = await panggil('daftar', { jalur: pdf });
+    if (g !== giliran) return;
+    const salah = v.filter(f => f.galat);
+    k.daftar.push(...v.filter(f => !f.galat));
+    if (salah.length) k.info = salah.length > 1 ? `${salah.length} file dilewati karena dikunci atau rusak.` : `${salah[0].nama} dilewati karena ${salah[0].galat === 'sandi' ? 'dikunci kata sandi' : 'tidak bisa dibaca'}.`;
+  } catch (e) { if (g === giliran) k.info = 'File tidak bisa dibaca.'; }
+  if (g !== giliran) return;
+  k.membaca--;
+  if (k.layar !== 'gabung') return;
+  tampil('gabung');
+  const d = $('.daftar'); if (d) d.scrollTop = d.scrollHeight;
+}
+async function gabungkan() {
+  const g = giliran;
+  tampil('proses');
+  try {
+    const h = await panggil('gabung', { jalur: k.daftar.map(f => f.jalur) });
+    if (g !== giliran) return;
+    k.hasil = h;
+    tampil('hasil');
+  } catch (e) { if (g === giliran && e !== 'batal') galat(e); }
+}
+function pindahkan(dari, ke) {
+  k.daftar.splice(ke, 0, ...k.daftar.splice(dari, 1));
+  const y = $('.daftar').scrollTop;
+  tampil('gabung');
+  $('.daftar').scrollTop = y;
+}
+const JARAK = 60;   // tinggi baris ditambah selanya
+badan.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.baris');
+  if (!b || e.button || e.target.closest('button')) return;
+  const d = b.parentElement, i = +b.dataset.i, y0 = e.clientY, s0 = d.scrollTop, lain = [...d.children];
+  let y = y0, ke = i, jalan = true;
+  b.setPointerCapture(e.pointerId);
+  d.classList.add('memindah'); b.classList.add('diangkat');
+  const gambar = () => {
+    if (!jalan) return;
+    const r = d.getBoundingClientRect();
+    if (y < r.top + 24) d.scrollTop -= 6; else if (y > r.bottom - 24) d.scrollTop += 6;
+    const batas = v => Math.max(-i * JARAK, Math.min((lain.length - 1 - i) * JARAK, v)), dy = batas(y - y0 + d.scrollTop - s0);
+    ke = i + Math.round(dy / JARAK);
+    b.style.transform = `translateY(${dy}px)`;
+    lain.forEach((l, j) => { if (l !== b) l.style.transform = j > i && j <= ke ? `translateY(${-JARAK}px)` : j < i && j >= ke ? `translateY(${JARAK}px)` : ''; });
+    requestAnimationFrame(gambar);
+  };
+  const gerak = m => { y = m.clientY; }, henti = m => {
+    jalan = false;
+    b.removeEventListener('pointermove', gerak); b.removeEventListener('pointerup', henti); b.removeEventListener('pointercancel', henti);
+    if (k.layar === 'gabung' && b.isConnected) pindahkan(i, m.type === 'pointerup' ? ke : i);
+  };
+  b.addEventListener('pointermove', gerak); b.addEventListener('pointerup', henti); b.addEventListener('pointercancel', henti);
+  requestAnimationFrame(gambar);
+});
+badan.addEventListener('keydown', e => {
+  const b = e.target.closest('.baris'), g = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (!b || !g) return;
+  e.preventDefault();
+  const i = +b.dataset.i, j = i + g;
+  if (j < 0 || j >= k.daftar.length) return;
+  pindahkan(i, j);
+  $(`.baris[data-i="${j}"]`).focus();
+});
+const siapTambah = ya => $('.taruh')?.classList.toggle('aktif', ya);
+function seretTambah(e) {
+  if (!k.tambah) return;
+  if (e.type === 'leave') return siapTambah(false);
+  if (e.type !== 'drop') return siapTambah(true);
+  const j = k.tambah; k.tambah = null;
+  tambahkan(j);
+}
 
 // ---------- Seretan dari luar ----------
 function mulaiSeret({ jalur, nama, total, jenis, gambar, polos }) {
@@ -173,6 +274,7 @@ function latar(gambar, polos) {
   document.body.classList.toggle('polos', polos || !gambar);
 }
 function selesaiSeret() {
+  if (k.tambah) return void setTimeout(() => { k.tambah = null; $('.taruh')?.classList.remove('siap', 'aktif'); }, 500);
   if (!k.menyeret) return;
   k.menyeret = false;
   if (k.dilepas) return;
@@ -186,6 +288,7 @@ function sorot(m) {
   for (const b of badan.querySelectorAll('[data-mode]')) b.classList.toggle('aktif', b.dataset.mode === (m ?? 'seimbang'));
 }
 function seret({ payload: e }) {
+  if (k.layar === 'gabung') return seretTambah(e);
   if (e.type === 'enter' || e.type === 'over') {
     if (!k.menyeret && k.layar !== 'tab') return;
     clearTimeout(tunda);
@@ -210,11 +313,13 @@ badan.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b || b.id === 'keluar' || b.closest('form')) return;
   if (b.dataset.mode) return pilihMode(b.dataset.mode);
+  if (b.dataset.buang) { k.daftar.splice(+b.dataset.buang, 1); k.info = ''; return tampil('gabung'); }
   if (b.dataset.kb) return mulai({ mode: 'batas', kb: +b.dataset.kb });
   switch (b.dataset.aksi) {
     case 'tutup': return sembunyi();
-    case 'batal': giliran++; panggil('batal'); k.menunggu = null; return k.file.siap ? tampil('pilih') : sembunyi();
-    case 'ulangi': k.hasil = null; return tampil('pilih');
+    case 'batal': giliran++; panggil('batal'); k.menunggu = null; if (k.daftar) return tampil('gabung'); return k.file.siap ? tampil('pilih') : sembunyi();
+    case 'gabungkan': return gabungkan();
+    case 'ulangi': k.hasil = null; return tampil(k.daftar ? 'gabung' : 'pilih');
     case 'folder': return panggil('folder').catch(galat);
     case 'pilihfile': return panggil('pilihfile');
     case 'otomatis': k.otomatis = await panggil('otomatis', { nyala: !k.otomatis }); return tampil('awal');
@@ -263,6 +368,13 @@ T.event.listen('dipilih', ({ payload: p }) => {
   latar(p.gambar, p.polos); tampil('pilih'); buka(p.jalur);
 });
 T.event.listen('seret-gerak', seret);
+// Daftar gabungan sedang terbuka: file baru ditambahkan, daftarnya tidak hilang
+T.event.listen('seret-tambah', ({ payload: p }) => {
+  if (k.layar !== 'gabung') return;
+  k.tambah = p.jalur.some(f => /\.pdf$/i.test(f)) ? p.jalur : null;
+  if (k.tambah) { $('.taruh')?.classList.add('siap'); lapor(); }
+});
+T.event.listen('tambah', ({ payload: j }) => { if (k.layar === 'gabung') tambahkan(j); });
 // File yang jatuh langsung ke halaman jangan sampai dibuka di sini
 for (const n of ['dragover', 'drop']) addEventListener(n, e => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; });
 panggil('siap');

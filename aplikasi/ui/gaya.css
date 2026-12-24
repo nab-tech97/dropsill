@@ -63,6 +63,27 @@ button{border:0;padding:0;cursor:default}
 .kotak{height:108px;border-radius:18px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;text-align:left;background:var(--kotak);box-shadow:inset 0 0 0 1px var(--kotak-tepi);transition:background-color .12s}
 .kotak b{display:block;font-size:15px;font-weight:600;white-space:nowrap}
 .kotak small{display:block;margin-top:3px;font-size:12px;color:var(--redup);white-space:nowrap;font-variant-numeric:tabular-nums}
+.kotak.lebar{grid-column:1/-1;height:52px;padding:0 14px;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}
+.rapat{margin:0 -4px;gap:6px}
+.daftar{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:270px;overflow:hidden auto;border-radius:16px;scrollbar-width:thin;scrollbar-color:var(--redup) transparent}
+.baris{height:54px;flex-shrink:0;border-radius:16px;padding:0 12px 0 14px;display:flex;align-items:center;gap:12px;background:var(--kotak);box-shadow:inset 0 0 0 1px var(--kotak-tepi);cursor:grab;touch-action:none}
+.baris:focus-visible{outline-offset:-2px}
+.baris>svg:first-child{color:var(--redup)}
+.baris .nama{flex:1;min-width:0;font-size:14px;font-weight:500}
+.hal{font-size:13px;color:var(--redup);font-variant-numeric:tabular-nums;white-space:nowrap}
+.baris button{display:none;width:28px;height:28px;margin:0 -4px;border-radius:14px;background:none;color:var(--redup);align-items:center;justify-content:center}
+.baris:hover button,.baris:focus-within button{display:flex}
+.baris:hover .hal,.baris:focus-within .hal{display:none}
+.baris button:hover{background:var(--kotak-sorot);color:var(--teks)}
+.memindah .baris{transition:transform .16s cubic-bezier(.2,.8,.2,1)}
+.memindah .baris.diangkat{position:relative;z-index:1;transition:none;cursor:grabbing;background:var(--aktif);color:var(--aktif-teks);box-shadow:var(--aktif-bay)}
+.baris.diangkat>svg:first-child,.baris.diangkat .hal{color:inherit}
+.baris.diangkat .hal{display:block}.baris.diangkat button{display:none}
+.daftar.pendek{max-height:190px}
+.taruh{height:54px;border-radius:16px;border:1.5px dashed var(--redup);background:none;color:var(--redup);font-size:13px}
+.taruh:hover,.taruh.siap{background:var(--kotak-sorot);color:var(--teks)}
+.taruh.aktif{background:var(--aktif);color:var(--aktif-teks);border-color:transparent;font-weight:600}
+.utama:disabled{background:var(--kotak);color:var(--redup);box-shadow:inset 0 0 0 1px var(--kotak-tepi)}
 .pil{height:52px;border-radius:16px;font-size:15px;font-weight:600;background:var(--kotak);box-shadow:inset 0 0 0 1px var(--kotak-tepi)}
 .kotak:hover,.pil:hover,.kedua:hover{background:var(--kotak-sorot)}
 .aktif,.kotak.aktif:hover,.pil.aktif:hover{background:var(--aktif);color:var(--aktif-teks);box-shadow:var(--aktif-bay)}

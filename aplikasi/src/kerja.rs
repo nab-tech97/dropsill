@@ -1,4 +1,4 @@
-//! Perintah yang dipanggil antarmuka: membuka PDF dan gambar, mengecilkan, menyimpan, dan menyeret hasil keluar.
+//! Perintah yang dipanggil antarmuka: membuka PDF dan gambar, mengecilkan, menggabungkan, menyimpan, dan menyeret hasil keluar.
 use crate::{catat, layar};
 use base64::Engine;
 use mesin::{Berkas as Isi, Foto, Galat, Kendali, Mode, Status};
@@ -20,6 +20,9 @@ struct Tunda {
     ekstensi: &'static str,
     data: Vec<u8>,
 }
+
+/// Daftar gabungan sedang terbuka: file yang diseret atau dipilih ditambahkan ke sana
+pub static MENDAFTAR: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 pub struct Meja {
@@ -44,6 +47,7 @@ pub struct Hasil {
     saran: Option<usize>,
     contoh: Option<String>,
     catatan: Option<String>,
+    halaman: Option<usize>,
 }
 
 pub fn sedang_bekerja(app: &AppHandle) -> bool {
@@ -224,7 +228,7 @@ pub async fn kompres(app: AppHandle, mode: String, kb: f64) -> Result<Hasil, Str
     let tetap = v.iter().filter(|j| j.h.status == Status::SudahKecil).count();
     let mentok = v.iter().any(|j| j.h.status == Status::Mentok);
     let sulit = v.iter().find(|j| j.h.sulit_dibaca);
-    let mut r = Hasil { status: "hasil", baru, lama, file, berubah: true, saran: None, contoh: None, catatan: None };
+    let mut r = Hasil { status: "hasil", baru, lama, file, berubah: true, saran: None, contoh: None, catatan: None, halaman: None };
     if n > 0 {
         r.catatan = catatan(&v, meja.lewat.load(SeqCst));
         *meja.keluaran.lock().unwrap() = tertulis;
@@ -297,7 +301,55 @@ pub async fn simpan(app: AppHandle) -> Result<Hasil, String> {
     .await?;
     let file = tulis.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().into()).collect();
     *meja.keluaran.lock().unwrap() = tulis;
-    Ok(Hasil { status: "hasil", baru, lama, file, berubah: true, saran: None, contoh: None, catatan: ubah })
+    Ok(Hasil { status: "hasil", baru, lama, file, berubah: true, saran: None, contoh: None, catatan: ubah, halaman: None })
+}
+
+/// Isi daftar gabungan: jumlah halaman tiap PDF, atau alasan file itu tidak bisa dipakai
+#[tauri::command]
+pub async fn daftar(app: AppHandle, jalur: Vec<PathBuf>) -> Result<Vec<Value>, String> {
+    app.state::<Meja>().batal_baru(); // hentikan perkiraan ukuran yang masih berjalan
+    latar(move || {
+        Ok(jalur
+            .iter()
+            .map(|p| {
+                let nama = p.file_stem().unwrap_or_default().to_string_lossy();
+                match std::fs::read(p).map_err(|_| "rusak".to_string()).and_then(|b| mesin::periksa(&b).map_err(kode)) {
+                    Ok((n, tanda)) => json!({ "jalur": p, "nama": nama, "hal": n, "tanda": tanda }),
+                    Err(e) => json!({ "jalur": p, "nama": nama, "galat": e }),
+                }
+            })
+            .collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn gabung(app: AppHandle, jalur: Vec<PathBuf>) -> Result<Hasil, String> {
+    let meja = app.state::<Meja>();
+    let batal = meja.batal_baru();
+    meja.bekerja.fetch_add(1, SeqCst);
+    let jaga = Bekerja(app.clone());
+    let a = app.clone();
+    let (p, baru, lama, halaman) = latar(move || {
+        let _jaga = jaga;
+        let mut bagian = vec![];
+        for p in &jalur {
+            let data = std::fs::read(p).map_err(|_| "rusak")?;
+            bagian.push(mesin::Bagian { nama: p.file_stem().unwrap_or_default().to_string_lossy().into(), data });
+        }
+        let maju = |p: f32| drop(a.emit("progres", p));
+        let data = mesin::gabung(&bagian, &Kendali { progres: &maju, batal: &batal }).map_err(kode)?;
+        if batal.load(SeqCst) {
+            return Err("batal".into());
+        }
+        let halaman = mesin::periksa(&data).map_err(kode)?.0;
+        let p = tulis_salinan(&a, jalur.first().ok_or("rusak")?, "gabungan", "pdf", &data)?;
+        Ok((p, data.len(), bagian.iter().map(|b| b.data.len()).sum(), halaman))
+    })
+    .await?;
+    let file = vec![p.file_name().unwrap_or_default().to_string_lossy().into()];
+    *meja.keluaran.lock().unwrap() = vec![p];
+    Ok(Hasil { status: "hasil", baru, lama, file, berubah: true, saran: None, contoh: None, catatan: None, halaman: Some(halaman) })
 }
 
 /// Tulis di samping file asli, atau di Download kalau foldernya tidak bisa ditulisi. Tidak pernah menimpa file.
@@ -334,6 +386,7 @@ pub fn batal(meja: State<Meja>) {
 
 #[tauri::command]
 pub fn sembunyi(app: AppHandle, meja: State<Meja>) {
+    MENDAFTAR.store(false, SeqCst);
     layar::sembunyikan(&app);
     meja.batal.lock().unwrap().store(true, SeqCst);
     // Lepaskan isi PDF dari memori
@@ -380,7 +433,8 @@ pub fn seret_keluar(app: AppHandle, meja: State<Meja>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn area(app: AppHandle, x: f64, y: f64, w: f64, h: f64, panel: bool) {
+pub fn area(app: AppHandle, x: f64, y: f64, w: f64, h: f64, panel: bool, daftar: bool) {
+    MENDAFTAR.store(daftar, SeqCst);
     let a = app.clone();
     let _ = app.run_on_main_thread(move || layar::area(&a, [x, y, w, h], panel));
 }

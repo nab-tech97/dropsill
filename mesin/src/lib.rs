@@ -382,7 +382,10 @@ impl Dokumen {
                 let s = mode.setelan().unwrap();
                 let baru = self.ubah_semua(&semua, s, k, (0.02, 0.92))?;
                 let berubah = baru.iter().any(Option::is_some);
-                self.jadi(self.tulis(&baru)?, Status::Selesai, berubah.then_some(s))
+                let data = self.tulis(&baru)?;
+                // Hemat kurang dari 3%: salinannya tidak ada gunanya
+                let sia = data.len() * 100 > self.asli.len() * 97;
+                self.jadi(if sia { self.asli.clone() } else { data }, Status::Selesai, berubah.then_some(s))
             }
         };
         (k.progres)(1.0);

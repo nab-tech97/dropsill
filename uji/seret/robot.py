@@ -79,9 +79,13 @@ def l2():
     m = seret(tengah(a[0]), '2'); return m and 'DITERIMA: 3 ' in isi(), f'kotak muncul: {m}'
 def l3():
     keyboard.send_keys('{VK_LWIN down}d{VK_LWIN up}'); time.sleep(1.5); foto('3_desktop')
-    d = [w for k in ('Progman', 'WorkerW') for w in Desktop(backend='uia').windows(class_name=k)]
-    i = next(x for w in d for x in w.descendants(control_type='ListItem') if 'dimeja' in x.window_text())
-    awal = isi().count('DITERIMA'); m = seret(tengah(i), '3'); return m and isi().count('DITERIMA') > awal, f'kotak muncul: {m}'
+    from pywinauto.controls.common_controls import ListViewWrapper
+    induk = [U.FindWindowW('Progman', None)]; h = 0
+    while h := U.FindWindowExW(0, h, 'WorkerW', None): induk.append(h)
+    lv = next(l for x in induk if (v := U.FindWindowExW(x, 0, 'SHELLDLL_DefView', None)) and (l := U.FindWindowExW(v, 0, 'SysListView32', None)))
+    L = ListViewWrapper(lv); n = next(k for k in range(L.item_count()) if 'dimeja' in L.get_item(k).text())
+    q = L.get_item(n).rectangle(area='icon'); o = L.rectangle(); i = (o.left+(q.left+q.right)//2, o.top+(q.top+q.bottom)//2)
+    awal = isi().count('DITERIMA'); m = seret(i, '3'); return m and isi().count('DITERIMA') > awal, f'kotak muncul: {m}'
 def l4():
     w = jendela_file()
     m, hilang = seret(tengah(item(w, 'satu')), '4', esc=True); return m and hilang, f'kotak muncul: {m}, hilang setelah Esc: {hilang}'
@@ -109,16 +113,27 @@ def l7():
     w = jendela_edge()
     g = next(i for i in w.descendants(control_type='Image') if 'gambaruji' in i.window_text()); m = seret(tengah(g), '7')
     return True, f'hanya dicatat, kotak muncul: {m}'
-def l8():
-    w = jendela_file(); m = seret(tengah(item(w, 'empat')), '8', ke=tengah(item(w, 'tujuan'))); time.sleep(1)
-    ok = (TUJUAN/'empat.pdf').exists() and not (KERJA/'empat.pdf').exists(); return ok, f'file pindah: {ok}, kotak muncul: {m}'
+def pindah(n, foto_):
+    w = jendela_file(); m = seret(tengah(item(w, n)), foto_, ke=tengah(item(w, 'tujuan'))); time.sleep(1)
+    ok = (TUJUAN/f'{n}.pdf').exists() and not (KERJA/f'{n}.pdf').exists(); return ok, f'file pindah: {ok}, kotak muncul: {m}'
+def l8a():   # pembanding: Edge terbuka, program kita MATI
+    app.terminate(); time.sleep(1); return pindah('tiga', '8a')
+def l8b():   # Edge terbuka, program hidup
+    nyalakan(); return pindah('dua', '8b')
+def l8c():
+    os.system('taskkill /im msedge.exe /f >nul 2>&1'); time.sleep(2); return pindah('empat', '8c')
+def l8d(): return pindah('satu', '8d')
 
-app = subprocess.Popen([str(SINI/'uji-seret.exe')]); time.sleep(2)
-h = U.FindWindowW(None, 'Uji Seret'); U.ShowWindow(h, 6)
+def nyalakan():
+    global app
+    app = subprocess.Popen([str(SINI/'uji-seret.exe')]); time.sleep(2); U.ShowWindow(U.FindWindowW(None, 'Uji Seret'), 6)
+
+nyalakan()
 if not U.FindWindowW('Progman', None): subprocess.Popen('explorer.exe'); time.sleep(6)
 subprocess.Popen(['explorer.exe', str(KERJA)]); time.sleep(5); foto('0_awal')
 for a in [(1, 'Seret 1 file', l1), (2, 'Seret 3 file', l2), (3, 'Seret dari Desktop', l3), (4, 'Batal dengan Esc', l4), (5, 'Pilih teks di Edge', l5),
-          ('5b', 'Seret teks terpilih di Edge', l5b), (6, 'Geser jendela', l6), (7, 'Seret gambar web', l7), (8, 'Pindah file biasa', l8)]: langkah(*a)
+          ('5b', 'Seret teks terpilih di Edge', l5b), (6, 'Geser jendela', l6), (7, 'Seret gambar web', l7), ('8a', 'Pindah file, program MATI, Edge terbuka (pembanding)', l8a), ('8b', 'Pindah file, program hidup, Edge terbuka', l8b),
+          ('8c', 'Pindah file, program hidup', l8c), ('8d', 'Pindah file, program hidup, ulang', l8d)]: langkah(*a)
 app.terminate()
 teks = f'# Uji seret di {sys.getwindowsversion()}\n\n| No | Uji | Hasil | Keterangan | Catatan program |\n|---|---|---|---|---|\n' + '\n'.join(laporan) + '\n'
 (HASIL/'laporan.md').write_text(teks, 'utf-8'); (HASIL/'log.txt').write_text(isi(), 'utf-8')

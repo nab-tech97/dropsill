@@ -161,7 +161,7 @@ impl Photo {
             // Flat colors and text in a PNG would get smudges; without loss they are small anyway
             Format::Webp if self.format == Format::Png && self.result == Format::Png => write_webp(&self.px, None, icc),
             Format::Webp => write_webp(&self.px, Some(90), icc),
-            Format::Png => write_png(&self.px, 0, icc, looks_like_photo(&self.px)),
+            Format::Png => write_png(&self.px, 0, icc, matches!(self.format, Format::Jpg | Format::Heic) || looks_like_photo(&self.px)),
             Format::Jpg | Format::Heic => self.px.on_white().jpeg_icc(92, icc),
         };
         d.ok_or(EngineError::Damaged("the image cannot be written".into()))

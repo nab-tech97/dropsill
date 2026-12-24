@@ -147,8 +147,9 @@ static void detak() {
             else if (!S.tanda && S.coba == 0 && jauh > 120.0 * 120 * gSkala * gSkala && kini - S.mulai > 250) { S.caraB = true; pasangUmpan(); }
         }
         if (jauh > 120.0 * 120 * gSkala * gSkala) S.catatGeser = true;
-        // Dibatalkan dengan Esc: tanda hilang padahal tombol masih ditahan
-        if (gKotakAda && !gLepas && S.tanda && !tanda && !gTutupPada) gTutupPada = kini + 400;
+        // Dibatalkan dengan Esc. Hilangnya "SysDragImage" tidak bisa jadi patokan: Windows
+        // menyembunyikannya setiap kali kursor berada di atas jendela yang tidak ikut menggambarnya.
+        if (gKotakAda && !gLepas && !gTutupPada && (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) gTutupPada = kini + 200;
     } else if (S.tekan) {
         S.tekan = false;
         if (!S.selesaiCek) {

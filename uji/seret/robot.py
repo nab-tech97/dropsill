@@ -41,6 +41,7 @@ def seret(asal, nama, ke_kotak=True, ke=None, esc=False):
         keyboard.send_keys('{ESC}'); time.sleep(1.5); foto(nama+'_setelah_esc'); sisa = kotak(); lepas(); return bool(k), not sisa
     if ke: geser(*ke, 40); time.sleep(.5)
     elif ke_kotak and k: geser(*k, 40); time.sleep(.5); foto(nama+'_di_kotak')
+    else: geser(asal[0]+260, asal[1]+60)
     lepas(); time.sleep(3.6); return bool(k)
 
 def langkah(no, judul, fungsi):
@@ -51,9 +52,21 @@ def langkah(no, judul, fungsi):
     st = 'TIDAK TERUJI' if ok is None else 'LULUS' if ok else 'GAGAL'
     laporan.append(f'| {no} | {judul} | {st} | {ket} | {log} |'.replace('\n', ' ')); print(laporan[-1], flush=True)
 
+def ke_depan(h):
+    U.ShowWindow(h, 9)
+    for z in (-1, -2): U.SetWindowPos(W.HWND(h), W.HWND(z), 0, 0, 0, 0, 0x13)   # naik ke atas tanpa menetap di atas
+    time.sleep(.6)
+
 def jendela_file():
-    w = Desktop(backend='uia').window(title_re='.*uji-file.*', class_name='CabinetWClass'); w.wait('visible', 25)
-    U.MoveWindow(w.handle, 120, 60, 620, 480, True); w.set_focus(); time.sleep(1); return w
+    for _ in range(50):
+        h = U.FindWindowW('CabinetWClass', None)
+        if h: break
+        time.sleep(.5)
+    ke_depan(h); U.MoveWindow(W.HWND(h), 120, 60, 620, 480, True); time.sleep(1)
+    return Desktop(backend='uia').window(handle=h)
+
+def jendela_edge():
+    w = Desktop(backend='uia').window(title_re='.*halaman.*Edge.*'); ke_depan(w.handle); return w
 
 def item(w, n):
     return next(i for i in w.descendants(control_type='ListItem') if i.window_text().lower() in (n, n+'.pdf'))
@@ -65,12 +78,12 @@ def l2():
     a[0].select(); a[1].iface_selection_item.AddToSelection(); a[2].iface_selection_item.AddToSelection(); time.sleep(.5)
     m = seret(tengah(a[0]), '2'); return m and 'DITERIMA: 3 ' in isi(), f'kotak muncul: {m}'
 def l3():
-    U.ShowWindow(jendela_file().handle, 6); time.sleep(1); foto('3_desktop')
+    keyboard.send_keys('{VK_LWIN down}d{VK_LWIN up}'); time.sleep(1.5); foto('3_desktop')
     d = Desktop(backend='uia').window(class_name='Progman')
     i = next(x for x in d.descendants(control_type='ListItem') if 'dimeja' in x.window_text())
     awal = isi().count('DITERIMA'); m = seret(tengah(i), '3'); return m and isi().count('DITERIMA') > awal, f'kotak muncul: {m}'
 def l4():
-    w = jendela_file(); U.ShowWindow(w.handle, 9); time.sleep(.5)
+    w = jendela_file()
     m, hilang = seret(tengah(item(w, 'satu')), '4', esc=True); return m and hilang, f'kotak muncul: {m}, hilang setelah Esc: {hilang}'
 def edge():
     h = SINI/'halaman.html'
@@ -85,7 +98,7 @@ def l5():
     geser(x, y, 8); tekan(); geser(x+420, y+110, 50); time.sleep(.6); m = kotak(); foto('5'); lepas(); time.sleep(1)
     return not m and isi().count('KOTAK MUNCUL') == awal, f'kotak muncul: {bool(m)}'
 def l5b():   # menyeret teks yang sudah dipilih
-    w = Desktop(backend='uia').window(title_re='.*halaman.*Edge.*'); r = w.rectangle(); m = seret((r.left+230, r.top+220), '5b', ke_kotak=False)
+    w = jendela_edge(); r = w.rectangle(); m = seret((r.left+230, r.top+220), '5b', ke_kotak=False)
     return not m, f'kotak muncul: {m}'
 def l6():
     w = jendela_file(); r = w.rectangle(); awal = isi().count('KOTAK MUNCUL'); p = r.left+330, r.top+14
@@ -93,7 +106,7 @@ def l6():
     r2 = w.rectangle(); pindah = r2.left != r.left
     return (None if not pindah else not m and isi().count('KOTAK MUNCUL') == awal), f'jendela pindah: {pindah}, kotak muncul: {bool(m)}'
 def l7():
-    w = Desktop(backend='uia').window(title_re='.*halaman.*Edge.*'); w.set_focus(); time.sleep(.5)
+    w = jendela_edge()
     g = next(i for i in w.descendants(control_type='Image') if 'gambaruji' in i.window_text()); m = seret(tengah(g), '7')
     return True, f'hanya dicatat, kotak muncul: {m}'
 def l8():
@@ -110,3 +123,10 @@ app.terminate()
 teks = f'# Uji seret di {sys.getwindowsversion()}\n\n| No | Uji | Hasil | Keterangan | Catatan program |\n|---|---|---|---|---|\n' + '\n'.join(laporan) + '\n'
 (HASIL/'laporan.md').write_text(teks, 'utf-8'); (HASIL/'log.txt').write_text(isi(), 'utf-8')
 if s := os.environ.get('GITHUB_STEP_SUMMARY'): open(s, 'a', encoding='utf-8').write(teks)
+
+# Tangkapan layar kecil ke log, supaya bisa dilihat tanpa mengunduh artefak
+import base64, io
+from PIL import Image
+for f in sorted(HASIL.glob('*.png')):
+    im = Image.open(f).convert('RGB'); im.thumbnail((900, 700)); b = io.BytesIO(); im.save(b, 'JPEG', quality=45)
+    print(f'GAMBAR {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)

@@ -153,19 +153,20 @@ def test_language():
     """Switch to Indonesian through the real tray menu, use it once, and check that it survives a restart."""
     global app
     def tray(keys, name):
-        h = None
+        # Left click opens the panel; closing it by hand gives the widget the last input, which Windows wants before a menu may take the keyboard
+        h = None; d = len(log_text())
         while h := U.FindWindowExW(None, h, 'tray_icon_app', None):
             q = W.DWORD(); U.GetWindowThreadProcessId(W.HWND(h), ctypes.byref(q))
             if q.value in widget_pids(): break
-        U.PostMessageW(W.HWND(h), 6002, 1, 0x205); time.sleep(1)
+        U.PostMessageW(W.HWND(h), 6002, 1, 0x202); check('Tray icon opens the panel', bool(area('panel', d))); time.sleep(.5); close_panel(); move(U.GetSystemMetrics(0)//2, U.GetSystemMetrics(1)//2); U.PostMessageW(W.HWND(h), 6002, 1, 0x205); time.sleep(1)
         for c in keys: U.keybd_event(c, 0, 1, 0); U.keybd_event(c, 0, 3, 0); time.sleep(.35)
         snap(name, True); U.keybd_event(13, 0, 0, 0); U.keybd_event(13, 0, 2, 0)
-    d = len(log_text()); move(U.GetSystemMetrics(0)//2, U.GetSystemMetrics(1)//2); tray([40, 40, 40, 39, 40], '80_tray'); check('Tray menu switches to Indonesian', wait_for(r'LANGUAGE (\w+)', d, 5) == 'id')
+    d = len(log_text()); tray([40, 40, 40, 39, 40], '80_tray'); check('Tray menu switches to Indonesian', wait_for(r'LANGUAGE (\w+)', d, 5) == 'id')
     app.terminate(); time.sleep(2); d = len(log_text()); app = subprocess.Popen([EXE]); p = area('panel', d, 30); time.sleep(1); snap('81_welcome_id', True); close_panel()
     for x in Desktop(backend='uia').windows(class_name='CabinetWClass'): U.PostMessageW(W.HWND(x.handle), 0x10, 0, 0)
     time.sleep(2); subprocess.Popen(['explorer.exe', str(WORK)]); time.sleep(4); p = to_panel(pick_up('letter.pdf')); time.sleep(1); snap('82_panel_id'); to_box(p, 'small'); d = len(log_text()); release(); f = wait_for(r'SAVED (.+)', d); time.sleep(.6); snap('83_result_id')
     check('Indonesian is kept after a restart', bool(f) and Path(f.strip()).name.startswith('letter kecil'), f or ''); close_panel()
-    d = len(log_text()); move(U.GetSystemMetrics(0)//2, U.GetSystemMetrics(1)//2); tray([40, 40, 40, 39], '84_tray_id'); check('Tray menu switches back to English', wait_for(r'LANGUAGE (\w+)', d, 5) == 'en')
+    d = len(log_text()); tray([40, 40, 40, 39], '84_tray_id'); check('Tray menu switches back to English', wait_for(r'LANGUAGE (\w+)', d, 5) == 'en')
 
 def run(f, *a):
     try: return f(*a)

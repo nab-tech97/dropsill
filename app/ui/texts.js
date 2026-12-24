@@ -10,7 +10,7 @@ const TEXTS = {
     mergeAll: 'Merge into one', mergeWith: 'Merge with other PDFs',
     signedShrink: 'This PDF is digitally signed. The signature is no longer valid in the smaller copy.',
     signedMerge: 'Digital signatures are no longer valid in the merged PDF.',
-    mergeTitle: n => n ? `Merge ${n} PDF${n > 1 ? 's' : ''}` : 'Merge PDFs', pages: n => `${n} p.`, pageWord: n => n > 1 ? 'pages' : 'page',
+    mergeTitle: n => n > 1 ? `Merge ${n} PDFs` : 'Merge PDFs', pages: n => `${n} p.`, pageWord: n => n > 1 ? 'pages' : 'page',
     rowLabel: (name, p, i, n) => `${name}, ${p} page${p > 1 ? 's' : ''}, position ${i} of ${n}. Use the up and down arrows to move it.`,
     removeFile: name => `Remove ${name}`, reading: 'Reading…', dropHere: 'Drop files here', dropMore: 'Drop more PDFs here', addFirst: 'Add another PDF', mergeNow: 'Merge',
     skippedMany: n => `${n} files were skipped because they are locked or damaged.`,

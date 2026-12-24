@@ -1,0 +1,30 @@
+name: Uji seret di Windows
+on:
+  push:
+    paths: ['uji/seret/**', '.github/workflows/uji-seret.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  uji:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Buat program uji
+        shell: bash
+        run: g++ -O2 -s -static -municode -mwindows uji/seret/uji-seret.cpp -o uji/seret/uji-seret.exe -lole32 -lshell32 -lgdi32 -luuid
+      - run: python -m pip install -q pywinauto pillow
+      - name: Jalankan robot
+        env:
+          PYTHONUTF8: '1'
+        run: python uji/seret/robot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hasil-${{ matrix.os }}
+          path: uji/seret/hasil/

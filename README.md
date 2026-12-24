@@ -12,6 +12,7 @@
 </p>
 
 <p align="center">
+  <a href="../../releases/latest"><b>Download</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#how-to-use-it">How to use it</a> ·
@@ -28,9 +29,6 @@ Dropsill stays out of sight until you start dragging a PDF or an image. Then a s
 - **The original is never changed.** You always get a new copy next to it.
 - **No window to manage.** The tab goes away when you drop the file somewhere else.
 - **Free and open source**, without ads or accounts.
-
-> [!NOTE]
-> Dropsill is not released yet. All six features below work, and the first download is being prepared. Until then you can [build it yourself](#build-it-yourself).
 
 ## Features
 
@@ -100,7 +98,9 @@ Location and camera data are left out of every image Dropsill makes. When you co
 
 ## Install
 
-There is no download yet. When the first version is out, you will find the installer on the [Releases page](../../releases).
+1. Download **Dropsill_…_x64-setup.exe** from the [latest release](../../releases/latest) and open it.
+2. Windows may show "Windows protected your PC", because the installer is not signed yet. Click **More info**, then **Run anyway**. The release page lists the SHA-256 checksum, so you can check the file first.
+3. Drag a PDF or image in Explorer, and the tab appears.
 
 | What | Details |
 |---|---|
@@ -132,6 +132,16 @@ Good to know:
 <details><summary><b>Is anything sent over the internet?</b></summary><br>
 
 No. All processing happens inside the app on your computer. There are no accounts, no statistics and no update checks.
+
+</details>
+<details><summary><b>Why does Windows warn me about the installer?</b></summary><br>
+
+Windows warns about programs without a paid or sponsored signature, and about new files that few people have downloaded. The code is public, and the installer on the release page was built from it on GitHub's machines.
+
+</details>
+<details><summary><b>How do I update or remove it?</b></summary><br>
+
+Dropsill does not check for updates. To update, install the newer version over the old one. To remove it, open **Settings**, **Apps**, **Installed apps** in Windows and uninstall Dropsill. Your files stay where they are.
 
 </details>
 <details><summary><b>Where do the results go?</b></summary><br>
@@ -202,7 +212,7 @@ Reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License and credits
 
-[MIT](LICENSE). Dropsill builds on:
+[MIT](LICENSE). Dropsill builds on the projects below, and [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) has the full list:
 
 | Project | Used for | License |
 |---|---|---|

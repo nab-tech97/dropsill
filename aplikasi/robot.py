@@ -105,7 +105,7 @@ def uji_galat(n, teks):
     p = ke_panel(angkat(n)); ke_kotak(p, 'kecil'); d = len(isi()); lepas(); q = panel_baru(d); time.sleep(.6); foto(f'40_{teks}'); cek(f'PDF {teks} dijelaskan, tidak macet', bool(q) and 'JADI' not in isi()[d:] and q[3] < 220, str(q)); tutup()
 def uji_banyak():
     a, b = item('lamaran.pdf'), item('terkunci.pdf'); (KERJA/'terkunci.pdf').write_bytes((KERJA/'lamaran.pdf').read_bytes()); time.sleep(1)
-    klik(*a); U.keybd_event(17, 0, 0, 0); klik(*b); d = len(isi()); geser(b[0]+2, b[1], 3); tekan(); U.keybd_event(17, 0, 2, 0); geser(b[0]+80, b[1]+30, 14)
+    klik(*a); U.keybd_event(17, 0, 0, 0); klik(*b); time.sleep(.9); d = len(isi()); geser(b[0]+2, b[1], 3); tekan(); U.keybd_event(17, 0, 2, 0); geser(b[0]+80, b[1]+30, 14)
     p = ke_panel(d); time.sleep(1); foto('50_banyak'); ke_kotak(p, 'seimbang'); d = len(isi()); lepas(); tunggu(r'TERSIMPAN (.+)', d); time.sleep(2.5); foto('51_banyak_hasil'); cek('Dua PDF sekaligus', isi()[d:].count('TERSIMPAN') == 2)
     p = area('panel', d); klik(p[0]+80, p[1]+p[3]-42); time.sleep(4); foto('52_folder', True); w = [x.window_text() for x in Desktop(backend='uia').windows(class_name='CabinetWClass')]; cek('Tombol Folder membuka foldernya', len(w) >= 1, str(w)); tutup()
 def uji_diam():

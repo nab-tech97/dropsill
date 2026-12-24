@@ -1,7 +1,9 @@
-//! Kompres PDF di komputer sendiri: hanya gambar di dalam PDF yang dikecilkan, teks dan garis tidak disentuh.
+//! Kompres PDF dan gambar di komputer sendiri. Di PDF hanya gambarnya yang dikecilkan, teks dan garis tidak disentuh.
+mod foto;
 mod gambar;
 mod isi;
 
+pub use foto::{Format, Foto};
 use gambar::{mekarkan, padatkan, Sumber};
 use qpdf::{ObjectStreamMode, QPdf, QPdfDictionary, QPdfObject, QPdfObjectLike, QPdfObjectType as Jenis, QPdfStream, StreamDecodeLevel};
 use rayon::prelude::*;
@@ -49,6 +51,8 @@ impl Mode {
 pub enum Galat {
     KataSandi,
     Rusak(String),
+    /// Gambar bergerak belum didukung
+    Animasi,
     Dibatalkan,
 }
 
@@ -78,6 +82,44 @@ pub struct Hasil {
     pub saran: Option<usize>,
     /// JPEG potongan hasil pada halaman scan, dan kepadatannya
     pub contoh: Option<(Vec<u8>, u32)>,
+    /// Akhiran nama file yang cocok dengan isinya
+    pub ekstensi: &'static str,
+}
+
+/// Satu file yang dibuka, apa pun jenisnya
+pub enum Berkas {
+    Pdf(Dokumen),
+    Gambar(Foto),
+}
+
+impl Berkas {
+    pub fn buka(b: Vec<u8>) -> Result<Berkas, Galat> {
+        match Format::kenali(&b) {
+            Some(_) => Foto::buka(b).map(Berkas::Gambar),
+            None => Dokumen::buka(b).map(Berkas::Pdf),
+        }
+    }
+    pub fn ukuran(&self) -> usize {
+        match self {
+            Berkas::Pdf(d) => d.ukuran(),
+            Berkas::Gambar(f) => f.ukuran(),
+        }
+    }
+    pub fn bertanda_tangan(&self) -> bool {
+        matches!(self, Berkas::Pdf(d) if d.bertanda_tangan)
+    }
+    pub fn taksir(&self, m: Mode, batal: &AtomicBool) -> Result<usize, Galat> {
+        match self {
+            Berkas::Pdf(d) => d.taksir(m, batal),
+            Berkas::Gambar(f) => f.taksir(m, batal),
+        }
+    }
+    pub fn kompres(&self, m: Mode, k: &Kendali) -> Result<Hasil, Galat> {
+        match self {
+            Berkas::Pdf(d) => d.kompres(m, k),
+            Berkas::Gambar(f) => f.kompres(m, k),
+        }
+    }
 }
 
 struct Gambar {
@@ -396,9 +438,9 @@ impl Dokumen {
         // Jangan pernah mengembalikan file yang lebih besar
         if data.len() >= self.asli.len() {
             let status = if status == Status::Mentok { status } else { Status::SudahKecil };
-            return Hasil { data: self.asli.clone(), status, setelan: None, sulit_dibaca: false, saran: None, contoh: None };
+            return Hasil { data: self.asli.clone(), status, setelan: None, sulit_dibaca: false, saran: None, contoh: None, ekstensi: "pdf" };
         }
-        Hasil { data, status, setelan, sulit_dibaca: false, saran: None, contoh: None }
+        Hasil { data, status, setelan, sulit_dibaca: false, saran: None, contoh: None, ekstensi: "pdf" }
     }
 
     fn ke_batas(&self, batas: usize, semua: &[usize], k: &Kendali) -> Result<Hasil, Galat> {

@@ -2,7 +2,8 @@
 use fast_image_resize as fr;
 use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
 
-/// Piksel 8 bit, 1 kanal (abu-abu) atau 3 kanal.
+/// Piksel 8 bit: 1 kanal (abu-abu), 3 kanal, atau 4 kanal (dengan transparansi).
+#[derive(Clone)]
 pub struct Piksel {
     pub w: u32,
     pub h: u32,
@@ -145,7 +146,11 @@ impl Piksel {
     pub fn kecilkan(&self, skala: f64) -> Option<Piksel> {
         let u = |v: u32| ((v as f64 * skala).round() as u32).max(1);
         let (w, h) = (u(self.w), u(self.h));
-        let t = if self.kanal == 1 { fr::PixelType::U8 } else { fr::PixelType::U8x3 };
+        let t = match self.kanal {
+            1 => fr::PixelType::U8,
+            3 => fr::PixelType::U8x3,
+            _ => fr::PixelType::U8x4,
+        };
         let a = fr::images::ImageRef::new(self.w, self.h, &self.data, t).ok()?;
         let mut o = fr::images::Image::new(w, h, t);
         let opsi = fr::ResizeOptions::new().resize_alg(fr::ResizeAlg::Convolution(fr::FilterType::Lanczos3));
@@ -153,9 +158,25 @@ impl Piksel {
         Some(Piksel { w, h, kanal: self.kanal, data: o.into_vec() })
     }
 
+    /// Bagian transparan diganti putih, untuk format yang tidak mengenal transparansi
+    pub fn di_atas_putih(&self) -> std::borrow::Cow<'_, Piksel> {
+        if self.kanal != 4 {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let data = self.data.chunks_exact(4).flat_map(|c| [0, 1, 2].map(|i| ((c[i] as u32 * c[3] as u32 + 255 * (255 - c[3] as u32) + 127) / 255) as u8)).collect();
+        std::borrow::Cow::Owned(Piksel { w: self.w, h: self.h, kanal: 3, data })
+    }
+
     pub fn jpeg(&self, mutu: u8) -> Option<Vec<u8>> {
+        self.jpeg_icc(mutu, None)
+    }
+
+    pub fn jpeg_icc(&self, mutu: u8, icc: Option<&[u8]>) -> Option<Vec<u8>> {
         let mut o = vec![];
         let mut e = jpeg_encoder::Encoder::new(&mut o, mutu);
+        if let Some(p) = icc {
+            let _ = e.add_icc_profile(p);
+        }
         e.set_progressive(true);
         e.set_optimized_huffman_tables(true);
         let t = if self.kanal == 1 { jpeg_encoder::ColorType::Luma } else { jpeg_encoder::ColorType::Rgb };

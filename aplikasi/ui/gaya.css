@@ -58,6 +58,7 @@ button{border:0;padding:0;cursor:default}
 .kepala{display:flex;align-items:center;gap:12px;padding-right:24px}
 .kepala div{min-width:0}
 .nama{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini{width:36px;height:36px;border-radius:9px;flex-shrink:0;background:#FFF center/cover;box-shadow:0 0 0 1px rgba(17,22,40,.14),0 3px 8px rgba(0,0,0,.2)}
 .dua{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 -4px}
 .kotak{height:108px;border-radius:18px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;text-align:left;background:var(--kotak);box-shadow:inset 0 0 0 1px var(--kotak-tepi);transition:background-color .12s}
 .kotak b{display:block;font-size:15px;font-weight:600;white-space:nowrap}

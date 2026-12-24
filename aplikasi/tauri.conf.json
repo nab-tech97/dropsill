@@ -12,7 +12,7 @@
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/ikon.png", "icons/ikon.ico"],
-    "shortDescription": "Kompres PDF dengan menyeretnya ke tepi layar",
+    "shortDescription": "Kompres PDF dan gambar dengan menyeretnya ke tepi layar",
     "windows": { "webviewInstallMode": { "type": "downloadBootstrapper" }, "nsis": { "installMode": "currentUser", "languages": ["Indonesian", "English"] } }
   }
 }

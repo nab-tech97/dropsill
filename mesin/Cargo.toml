@@ -3,7 +3,7 @@ name = "mesin"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Mesin pengolah file: kompres PDF tanpa internet dan tanpa Ghostscript"
+description = "Mesin pengolah file: kompres PDF dan gambar tanpa internet"
 
 [dependencies]
 qpdf = { version = "0.3", features = ["vendored"] }
@@ -14,3 +14,9 @@ jpeg-encoder = { version = "0.7", features = ["simd"] }
 fast_image_resize = "6"
 hayro-jpeg2000 = "0.6"
 libdeflater = "1"
+png = "0.18"
+oxipng = { version = "10", default-features = false, features = ["parallel"] }
+exoquant = "0.2"
+image-webp = "0.2"
+# Hanya untuk menulis; membaca file asing memakai image-webp yang murni Rust
+libwebp-sys = "0.14"

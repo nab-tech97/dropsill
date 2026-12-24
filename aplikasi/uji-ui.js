@@ -17,9 +17,9 @@ const { chromium } = require('playwright'), path = require('path'), OUT = proces
     const foto = async n => { await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/${n}-${tema}.png` }); };
     const k = (f, a) => p.evaluate(f, a), klik = s => p.click(s);
     const gambar = await k(() => { const c = document.createElement('canvas'); c.width = 48; c.height = 70; const g = c.getContext('2d'); g.fillStyle = '#4A6BE0'; g.fillRect(0, 0, 48, 70); g.fillStyle = '#E4775F'; g.fillRect(20, 30, 28, 20); return c.toDataURL(); });
-    const S = { jalur: ['C:\\a\\Berkas-lamaran.pdf'], nama: 'Berkas-lamaran', total: 8.4e6, gambar, polos: false };
+    const S = { jalur: ['C:\\a\\Berkas-lamaran.pdf'], nama: 'Berkas-lamaran', total: 8.4e6, jenis: 'pdf', gambar, polos: false };
     const mulai = () => k(s => kirim('seret-mulai', s), S), dd = (type, x, y) => k(d => kirim('seret-gerak', d), { type, position: { x: x * 2, y: y * 2 } });
-    await k(() => { jawab.buka = async a => { for (const [m, u] of [['kecil', 7e5], ['seimbang', 1.6e6], ['tajam', 4.2e6]]) kirim('taksir', { giliran: a.giliran, mode: m, ukuran: u }); return { n: 1, nama: 'Berkas-lamaran', total: 8.4e6, siap: true }; };
+    await k(() => { jawab.buka = async a => { for (const [m, u] of [['kecil', 7e5], ['seimbang', 1.6e6], ['tajam', 4.2e6]]) kirim('taksir', { giliran: a.giliran, mode: m, ukuran: u }); return { n: 1, nama: 'Berkas-lamaran', total: 8.4e6, jenis: 'pdf', siap: true }; };
       jawab.kompres = () => new Promise(r => { window.jadi = r; }); });
     await mulai(); await foto('1-tab');
     await dd('over', 350, 280); await foto('2-pilih'); cek('taksiran tampil', (await p.innerText('[data-mode=kecil]')).includes('sekitar 700 KB'));
@@ -50,6 +50,13 @@ const { chromium } = require('playwright'), path = require('path'), OUT = proces
     await k(g => kirim('awal', { otomatis: false, gambar: g }), gambar); await foto('10-awal');
     await klik('.tutup'); await k(s => kirim('dipilih', { ...s, nama: 'Nama file yang sangat panjang sekali untuk panel kecil.<b>', polos: true }), S); await foto('11-panjang');
     cek('nama panjang tidak melebar', await k(() => badan.scrollWidth <= badan.clientWidth));
+    // Gambar
+    await klik('.tutup'); await k(g => { jawab.buka = async a => { for (const [m, u] of [['kecil', 183e3], ['seimbang', 505e3], ['tajam', 5.2e6]]) kirim('taksir', { giliran: a.giliran, mode: m, ukuran: u }); return { n: 1, nama: 'IMG_2041', total: 5.2e6, jenis: 'gambar', mini: g, siap: true }; }; }, gambar);
+    await k(s => kirim('dipilih', { ...s, jalur: ['C:\\a\\IMG_2041.png'], nama: 'IMG_2041', total: 5.2e6, jenis: 'gambar' }), S); await foto('12-foto'); cek('tingkat yang percuma ditandai', (await p.innerText('[data-mode=tajam]')).includes('tidak mengecil'));
+    await klik('[data-mode=batas]'); await foto('13-batas-foto'); cek('batas untuk gambar', await p.isVisible('[data-kb="100"]')); await klik('[data-kb="100"]');
+    await k(g => jadi({ status: 'sulit', baru: 98000, lama: 5.2e6, file: [], saran: 15e4, contoh: g }), gambar); await foto('14-buram'); cek('peringatan gambar', (await p.innerText('#badan')).includes('buram'));
+    await klik('.utama'); await k(() => jadi({ status: 'hasil', baru: 183000, lama: 5.2e6, file: ['IMG_2041 kecil.jpg'], catatan: 'Foto PNG disimpan sebagai JPG supaya jauh lebih kecil.' })); await foto('15-hasil-foto'); await klik('.tutup');
+    await k(() => { jawab.buka = { galat: 'animasi' }; }); await k(s => kirim('dipilih', { ...s, jenis: 'campur', jalur: ['a', 'b'] }), S); await foto('16-animasi'); cek('gambar bergerak dijelaskan', (await p.innerText('#badan')).includes('bergerak'));
   }));
   await b.close(); process.exit(gagal ? 1 : 0);
 })();

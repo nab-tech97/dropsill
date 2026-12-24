@@ -1,7 +1,7 @@
-//! Perintah yang dipanggil antarmuka: membuka PDF, mengecilkan, menyimpan, dan menyeret hasil keluar.
+//! Perintah yang dipanggil antarmuka: membuka PDF dan gambar, mengecilkan, menyimpan, dan menyeret hasil keluar.
 use crate::{catat, layar};
 use base64::Engine;
-use mesin::{Dokumen, Galat, Kendali, Mode, Status};
+use mesin::{Berkas as Isi, Foto, Galat, Kendali, Mode, Status};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -12,17 +12,20 @@ use tauri_plugin_autostart::ManagerExt;
 
 struct Berkas {
     jalur: PathBuf,
-    dok: Dokumen,
+    dok: Isi,
 }
 struct Tunda {
     jalur: PathBuf,
     ekor: String,
+    ekstensi: &'static str,
     data: Vec<u8>,
 }
 
 #[derive(Default)]
 pub struct Meja {
     berkas: Mutex<Vec<Arc<Berkas>>>,
+    /// Banyaknya file yang tidak bisa dibuka di antara file lain yang baik
+    lewat: AtomicU32,
     /// Hasil yang menunggu persetujuan pengguna sebelum ditulis
     tunda: Mutex<Vec<Tunda>>,
     keluaran: Mutex<Vec<PathBuf>>,
@@ -49,7 +52,25 @@ pub fn sedang_bekerja(app: &AppHandle) -> bool {
 
 pub fn ringkas(jalur: &[PathBuf]) -> Value {
     let total: u64 = jalur.iter().filter_map(|p| p.metadata().ok()).map(|m| m.len()).sum();
-    json!({ "jalur": jalur, "nama": jalur[0].file_stem().unwrap_or_default().to_string_lossy(), "total": total })
+    json!({ "jenis": jenis(jalur), "jalur": jalur, "nama": jalur[0].file_stem().unwrap_or_default().to_string_lossy(), "total": total })
+}
+
+pub const EKSTENSI: [&str; 5] = ["pdf", "jpg", "jpeg", "png", "webp"];
+
+fn akhiran(p: &Path) -> String {
+    p.extension().unwrap_or_default().to_string_lossy().to_lowercase()
+}
+
+pub fn didukung(p: &Path) -> bool {
+    EKSTENSI.contains(&akhiran(p).as_str())
+}
+
+fn jenis(jalur: &[PathBuf]) -> &'static str {
+    match jalur.iter().filter(|p| akhiran(p) == "pdf").count() {
+        0 => "gambar",
+        n if n == jalur.len() => "pdf",
+        _ => "campur",
+    }
 }
 
 fn kode(g: Galat) -> String {
@@ -59,6 +80,7 @@ fn kode(g: Galat) -> String {
             catat(format!("RUSAK {s}"));
             "rusak".into()
         }
+        Galat::Animasi => "animasi".into(),
         Galat::Dibatalkan => "batal".into(),
     }
 }
@@ -66,6 +88,10 @@ fn kode(g: Galat) -> String {
 async fn latar<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     // Galat di dalam pustaka tidak boleh menutup aplikasi
     tauri::async_runtime::spawn_blocking(f).await.unwrap_or_else(|_| Err("rusak".into()))
+}
+
+fn gambar_url(b: Vec<u8>) -> String {
+    format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))
 }
 
 impl Meja {
@@ -85,17 +111,31 @@ pub async fn buka(app: AppHandle, jalur: Vec<PathBuf>, giliran: u64) -> Result<V
     meja.berkas.lock().unwrap().clear();
     let a = app.clone();
     let (berkas, info) = latar(move || {
-        let mut v = vec![];
+        let (mut v, mut salah) = (vec![], None);
         for p in jalur {
             if batal.load(SeqCst) {
                 return Err("batal".into());
             }
-            let dok = Dokumen::buka(std::fs::read(&p).map_err(|_| "rusak")?).map_err(kode)?;
-            v.push(Arc::new(Berkas { jalur: p, dok }));
+            match std::fs::read(&p).map_err(|_| "rusak".to_string()).and_then(|b| Isi::buka(b).map_err(kode)) {
+                Ok(dok) => v.push(Arc::new(Berkas { jalur: p, dok })),
+                Err(e) => salah = Some((salah.map_or(0, |(n, _)| n) + 1, e)),
+            }
         }
+        if v.is_empty() {
+            return Err(salah.map_or("rusak".into(), |(_, e)| e));
+        }
+        a.state::<Meja>().lewat.store(salah.map_or(0, |(n, _)| n), SeqCst);
+        let mini = match &v[..] {
+            [satu] => match &satu.dok {
+                Isi::Gambar(f) => Foto::mini(f, 144).map(gambar_url),
+                _ => None,
+            },
+            _ => None,
+        };
+        let semua: Vec<_> = v.iter().map(|b| b.jalur.clone()).collect();
         let total: usize = v.iter().map(|b| b.dok.ukuran()).sum();
         let info = json!({ "n": v.len(), "nama": v[0].jalur.file_stem().unwrap_or_default().to_string_lossy(), "total": total,
-            "tanda": v.iter().any(|b| b.dok.bertanda_tangan), "siap": true });
+            "tanda": v.iter().any(|b| b.dok.bertanda_tangan()), "jenis": jenis(&semua), "mini": mini, "siap": true });
         // Perkiraan ukuran menyusul satu per satu, tidak menahan panel
         let w = v.clone();
         std::thread::spawn(move || {
@@ -172,7 +212,7 @@ pub async fn kompres(app: AppHandle, mode: String, kb: f64) -> Result<Hasil, Str
                 if batal2.load(SeqCst) {
                     return Err("batal".into());
                 }
-                tulis.push(tulis_salinan(&a, p, &ekor, &h.data)?);
+                tulis.push(tulis_salinan(&a, p, &ekor, h.ekstensi, &h.data)?);
             }
         }
         Ok(((v, ekor), lama, tulis))
@@ -186,7 +226,7 @@ pub async fn kompres(app: AppHandle, mode: String, kb: f64) -> Result<Hasil, Str
     let sulit = v.iter().find(|j| j.h.sulit_dibaca);
     let mut r = Hasil { status: "hasil", baru, lama, file, berubah: true, saran: None, contoh: None, catatan: None };
     if n > 0 {
-        r.catatan = (tetap > 0).then(|| format!("{tetap} file sudah kecil, jadi tidak dibuatkan salinan."));
+        r.catatan = catatan(&v, meja.lewat.load(SeqCst));
         *meja.keluaran.lock().unwrap() = tertulis;
         return Ok(r);
     }
@@ -200,18 +240,35 @@ pub async fn kompres(app: AppHandle, mode: String, kb: f64) -> Result<Hasil, Str
     } else if let Some(Jadi { h, .. }) = sulit {
         r.status = "sulit";
         r.saran = v.iter().filter_map(|j| j.h.saran).max();
-        r.contoh = h.contoh.as_ref().map(|(b, _)| format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)));
+        r.contoh = h.contoh.as_ref().map(|(b, _)| gambar_url(b.clone()));
     }
+    r.catatan = catatan(&v, meja.lewat.load(SeqCst));
     *meja.tunda.lock().unwrap() = v
         .into_iter()
         .filter(|j| j.h.data.len() < j.asal)
         .map(|j| {
             // Batasnya tidak tercapai: namanya memakai ukuran yang sebenarnya
             let ekor = if j.h.status == Status::Mentok { teks_ukuran(j.h.data.len()) } else { ekor.clone() };
-            Tunda { jalur: j.jalur, ekor, data: j.h.data }
+            Tunda { jalur: j.jalur, ekor, ekstensi: j.h.ekstensi, data: j.h.data }
         })
         .collect();
     Ok(r)
+}
+
+/// Hal yang perlu diketahui pengguna tentang salinannya
+fn catatan(v: &[Jadi], lewat: u32) -> Option<String> {
+    let mut c = vec![];
+    let tetap = v.iter().filter(|j| j.h.status == Status::SudahKecil).count();
+    if v.iter().any(|j| j.h.ekstensi == "jpg" && akhiran(&j.jalur) == "png" && j.h.data.len() < j.asal) {
+        c.push("Foto PNG disimpan sebagai JPG supaya jauh lebih kecil.".to_string());
+    }
+    if tetap > 0 {
+        c.push(format!("{tetap} file sudah kecil, jadi tidak dibuatkan salinan."));
+    }
+    if lewat > 0 {
+        c.push(format!("{lewat} file dilewati karena tidak bisa dibuka."));
+    }
+    (!c.is_empty()).then(|| c.join(" "))
 }
 
 struct Jadi {
@@ -229,26 +286,29 @@ fn teks_ukuran(b: usize) -> String {
 pub async fn simpan(app: AppHandle) -> Result<Hasil, String> {
     let meja = app.state::<Meja>();
     let t = std::mem::take(&mut *meja.tunda.lock().unwrap());
+    let ubah = t.iter().any(|t| t.ekstensi == "jpg" && akhiran(&t.jalur) == "png").then(|| "Foto PNG disimpan sebagai JPG supaya jauh lebih kecil.".to_string());
     let lama = meja.berkas.lock().unwrap().iter().map(|b| b.dok.ukuran()).sum();
     let a = app.clone();
     let (tulis, baru) = latar(move || {
         let baru = t.iter().map(|t| t.data.len()).sum::<usize>();
-        let r: Result<Vec<_>, String> = t.iter().map(|t| tulis_salinan(&a, &t.jalur, &t.ekor, &t.data)).collect();
+        let r: Result<Vec<_>, String> = t.iter().map(|t| tulis_salinan(&a, &t.jalur, &t.ekor, t.ekstensi, &t.data)).collect();
         Ok((r?, baru))
     })
     .await?;
     let file = tulis.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().into()).collect();
     *meja.keluaran.lock().unwrap() = tulis;
-    Ok(Hasil { status: "hasil", baru, lama, file, berubah: true, saran: None, contoh: None, catatan: None })
+    Ok(Hasil { status: "hasil", baru, lama, file, berubah: true, saran: None, contoh: None, catatan: ubah })
 }
 
 /// Tulis di samping file asli, atau di Download kalau foldernya tidak bisa ditulisi. Tidak pernah menimpa file.
-fn tulis_salinan(app: &AppHandle, asli: &Path, ekor: &str, data: &[u8]) -> Result<PathBuf, String> {
+fn tulis_salinan(app: &AppHandle, asli: &Path, ekor: &str, ekstensi: &str, data: &[u8]) -> Result<PathBuf, String> {
+    let lama = akhiran(asli);
+    let ekstensi = if lama == "jpeg" && ekstensi == "jpg" { "jpeg" } else { ekstensi };
     let nama = asli.file_stem().unwrap_or_default().to_string_lossy();
     let folder = [asli.parent().map(Path::to_path_buf), app.path().download_dir().ok()];
     for f in folder.into_iter().flatten() {
         for i in 1..1000 {
-            let p = f.join(if i == 1 { format!("{nama} {ekor}.pdf") } else { format!("{nama} {ekor} ({i}).pdf") });
+            let p = f.join(if i == 1 { format!("{nama} {ekor}.{ekstensi}") } else { format!("{nama} {ekor} ({i}).{ekstensi}") });
             match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
                 Ok(mut b) => {
                     if std::io::Write::write_all(&mut b, data).is_ok() {
@@ -307,7 +367,8 @@ pub fn seret_keluar(app: AppHandle, meja: State<Meja>) -> Result<(), String> {
         let Some(w) = a.get_webview_window("widget") else { return };
         #[cfg(windows)]
         crate::seret::SENDIRI.store(true, SeqCst);
-        let gambar = drag::Image::Raw(include_bytes!("../icons/seret.png").to_vec());
+        let ikon: &[u8] = if jenis(&f) == "gambar" { include_bytes!("../icons/seret-gambar.png") } else { include_bytes!("../icons/seret.png") };
+        let gambar = drag::Image::Raw(ikon.to_vec());
         let r = drag::start_drag(&w, drag::DragItem::Files(f), gambar, |h, _| catat(format!("KELUAR {}", matches!(h, drag::DragResult::Dropped))), drag::Options::default());
         if let Err(e) = r {
             catat(format!("GAGAL seret keluar {e:?}"));

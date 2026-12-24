@@ -9,7 +9,9 @@ const FOLDER = ikon('<path d="M4 7a2 2 0 0 1 2-2h3.5l2 2.500H18a2 2 0 0 1 2 2V17
 const ULANG = ikon('<path d="M5 12a7 7 0 1 0 2.200-5.100M5 4v4h4"/>', 18);
 const AWAS = ikon('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', 24, 1.8);
 const TUTUP = `<button class="tutup" data-aksi="tutup" aria-label="Tutup">${ikon('<path d="M7 7l10 10M17 7L7 17"/>', 18, 1.8)}</button>`;
-const PDF = '<svg role="img" aria-label="PDF" width="30" height="36" viewBox="0 0 40 48" style="filter:drop-shadow(0 3px 6px rgba(0,0,0,.22))"><path d="M6 1h20l12 12v29a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5V6a5 5 0 0 1 5-5z" fill="#FFF"/><path d="M26 1l12 12H30a4 4 0 0 1-4-4z" fill="#D4D8E2"/><text x="19.500" y="36" text-anchor="middle" font-size="12" font-weight="700" fill="#D92D3A">PDF</text></svg>';
+const kertas = (t, warna) => `<svg role="img" aria-label="${t}" width="30" height="36" viewBox="0 0 40 48" style="filter:drop-shadow(0 3px 6px rgba(0,0,0,.22))"><path d="M6 1h20l12 12v29a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5V6a5 5 0 0 1 5-5z" fill="#FFF"/><path d="M26 1l12 12H30a4 4 0 0 1-4-4z" fill="#D4D8E2"/><text x="19.500" y="36" text-anchor="middle" font-size="12" font-weight="700" fill="${warna}">${t}</text></svg>`;
+const PDF = kertas('PDF', '#D92D3A');
+const GAMBAR = '<svg role="img" aria-label="Gambar" width="30" height="36" viewBox="0 0 40 48" style="filter:drop-shadow(0 3px 6px rgba(0,0,0,.22))"><path d="M6 1h20l12 12v29a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5V6a5 5 0 0 1 5-5z" fill="#FFF"/><path d="M26 1l12 12H30a4 4 0 0 1-4-4z" fill="#D4D8E2"/><circle cx="12.500" cy="21" r="3.500" fill="#F2A33A"/><path d="M6 40l9-11 6 7 4-5 8 9z" fill="#1E9E6A"/></svg>';
 const lembar = (w, h) => `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none"><rect x="4" y="2" width="18" height="22" rx="4" stroke="currentColor" stroke-opacity=".6" stroke-width="1.4"/><rect x="${13 - w / 2}" y="${21.5 - h}" width="${w}" height="${h}" rx="2" fill="currentColor"/></svg>`;
 const UKUR = '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 8h18M4 18h18"/><circle cx="16" cy="8" r="3" fill="currentColor"/><circle cx="9" cy="18" r="3" fill="currentColor"/></svg>';
 const TINGKAT = [['kecil', lembar(6, 8), 'Paling kecil'], ['seimbang', lembar(9, 12), 'Seimbang'], ['tajam', lembar(13, 17), 'Paling tajam'], ['batas', UKUR, 'Batas ukuran']];
@@ -30,20 +32,24 @@ function kosong() {
 }
 let giliran = 0, tunda = 0, pintaBuka = 0;
 
-const judul = () => k.file.n > 1 ? `${k.file.n} PDF` : aman(k.file.nama);
-const kepala = () => `<div class="kepala">${PDF}<div><span class="nama">${judul()}</span><span class="redup">${teksUkuran(k.file.total)}</span></div></div>`;
+const foto = () => k.file.jenis === 'gambar';
+const lambang = () => k.file.mini ? `<span class="mini" role="img" aria-label="Gambar" style="background-image:url(${k.file.mini})"></span>` : k.file.jenis === 'pdf' ? PDF : GAMBAR;
+const judul = () => k.file.n > 1 ? `${k.file.n} ${{ pdf: 'PDF', gambar: 'gambar' }[k.file.jenis] ?? 'file'}` : aman(k.file.nama);
+const kepala = () => `<div class="kepala">${lambang()}<div><span class="nama">${judul()}</span><span class="redup">${teksUkuran(k.file.total)}</span></div></div>`;
+
+const perkiraan = u => u > k.file.total * .97 ? 'tidak mengecil' : `sekitar ${teksUkuran(u)}`;
 
 const LAYAR = {
   pilih() {
     const kotak = TINGKAT.map(([m, i, t]) => {
-      const u = k.taksir[m], s = m === 'batas' ? (k.file.n > 1 ? 'tiap file' : 'misalnya 1 MB') : u ? `sekitar ${teksUkuran(u)}` : 'menghitung…';
+      const u = k.taksir[m], s = m === 'batas' ? (k.file.n > 1 ? 'tiap file' : `misalnya ${foto() ? '200 KB' : '1 MB'}`) : u ? perkiraan(u) : 'menghitung…';
       return `<button class="kotak ${(k.sorot ?? 'seimbang') === m ? 'aktif' : ''}" data-mode="${m}">${i}<span><b>${t}</b><small>${s}</small></span></button>`;
     }).join('');
     const ttd = k.file.tanda ? '<span class="redup">PDF ini bertanda tangan digital. Tanda tangannya tidak berlaku lagi di salinan yang dikecilkan.</span>' : '';
     return kepala() + `<div class="dua">${kotak}</div>` + ttd;
   },
   batas() {
-    const p = [200, 500, 1000, 2000].map(v => `<button class="pil" data-kb="${v}">${teksUkuran(v * 1000)}</button>`).join('');
+    const p = (foto() ? [100, 200, 500, 1000] : [200, 500, 1000, 2000]).map(v => `<button class="pil" data-kb="${v}">${teksUkuran(v * 1000)}</button>`).join('');
     return kepala() + `<div class="tumpuk" style="gap:10px"><span class="redup">${k.file.n > 1 ? 'Tiap file harus di bawah' : 'Harus di bawah'}</span><div class="dua">${p}</div>
       <label class="redup" for="lain" style="margin-top:4px">Atau ketik sendiri</label>
       <form class="isian" id="ketik"><input id="lain" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="misalnya 800"><span class="redup">KB</span><button class="aktif">Kecilkan</button></form></div>`;
@@ -56,20 +62,20 @@ const LAYAR = {
   hasil() {
     const h = k.hasil, [a, s] = ukuran(h.baru);
     return `<div class="tengah"><div class="angka"><b>${a}</b>${s}</div><span class="redup" style="font-size:14px">dari ${teksUkuran(h.lama)}</span></div>
-      <button class="keluar" id="keluar">${PDF}<div><b>Seret ke mana saja</b><small>${h.file.length > 1 ? `${h.file.length} file` : aman(h.file[0])}</small></div></button>
+      <button class="keluar" id="keluar">${lambang()}<div><b>Seret ke mana saja</b><small>${h.file.length > 1 ? `${h.file.length} file` : aman(h.file[0])}</small></div></button>
       ${h.catatan ? `<span class="redup">${aman(h.catatan)}</span>` : ''}
       <div class="dua" style="margin:0"><button class="kedua" data-aksi="folder">${FOLDER}Folder</button><button class="kedua" data-aksi="ulangi">${ULANG}Ulangi</button></div>`;
   },
   sulit() {
     const h = k.hasil, b = teksUkuran(k.mode.kb * 1000), s = h.saran && teksUkuran(h.saran);
-    return `<div class="tajuk">${AWAS}Teks akan sulit dibaca</div><div class="contoh" role="img" aria-label="Contoh hasil"${h.contoh ? ` style="background-image:url(${h.contoh})"` : ''}></div>
-      <span class="redup">Begini hasilnya di ${b}.${s ? ` Di ${s} teksnya masih jelas.` : ''}</span>
+    return `<div class="tajuk">${AWAS}${foto() ? 'Gambar akan buram' : 'Teks akan sulit dibaca'}</div><div class="contoh" role="img" aria-label="Contoh hasil"${h.contoh ? ` style="background-image:url(${h.contoh})"` : ''}></div>
+      <span class="redup">Begini hasilnya di ${b}.${s ? ` Di ${s} ${foto() ? 'gambarnya' : 'teksnya'} masih jelas.` : ''}</span>
       <div class="tumpuk">${s ? `<button class="utama" data-kb="${h.saran / 1000}">Pakai ${s}</button>` : ''}<button class="kedua" data-aksi="simpan">Tetap ${b}</button></div>`;
   },
   mentok() {
     const h = k.hasil, [a, s] = ukuran(h.baru);
     return `<div class="tajuk">${AWAS}Tidak bisa ${teksUkuran(k.mode.kb * 1000)}</div><div class="tumpuk" style="gap:6px"><div class="angka sedang"><b>${a}</b>${s}</div>
-      <span class="redup">${h.berubah ? 'Ini ukuran terkecil yang isinya masih jelas dibaca.' : 'File ini sudah sekecil mungkin. Isinya kebanyakan teks dan huruf, bukan gambar.'}</span></div>
+      <span class="redup">${h.berubah ? 'Ini ukuran terkecil yang isinya masih jelas dibaca.' : `File ini sudah sekecil mungkin.${foto() ? '' : ' Isinya kebanyakan teks dan huruf, bukan gambar.'}`}</span></div>
       <div class="tumpuk">${h.berubah ? `<button class="utama" data-aksi="simpan">Simpan ${a} ${s}</button>` : ''}<button class="kedua" data-aksi="ulangi">Pilih ukuran lain</button></div>`;
   },
   tetap() {
@@ -80,8 +86,8 @@ const LAYAR = {
     return `<div class="tajuk">${AWAS}${aman(k.galat[0])}</div><span class="redup">${aman(k.galat[1])}</span><button class="kedua" data-aksi="tutup">Tutup</button>`;
   },
   awal() {
-    return `<div class="tajuk">Seret PDF ke tepi kanan</div><span class="redup">Tab kecil muncul di tepi layar setiap kali Anda menyeret file PDF. Semuanya diproses di komputer ini, tanpa internet.</span>
-      <button class="utama" data-aksi="pilihfile">Pilih PDF</button>
+    return `<div class="tajuk">Seret file ke tepi kanan</div><span class="redup">Tab kecil muncul di tepi layar setiap kali Anda menyeret PDF atau gambar. Semuanya diproses di komputer ini, tanpa internet.</span>
+      <button class="utama" data-aksi="pilihfile">Pilih file</button>
       <div class="saklar"><span id="ls">Nyala bersama Windows</span><button role="switch" aria-labelledby="ls" aria-checked="${!!k.otomatis}" data-aksi="otomatis"></button></div>`;
   },
 };
@@ -130,7 +136,8 @@ async function buka(jalur) {
 }
 function galat(e) {
   k.galat = e === 'sandi' ? ['PDF ini dikunci', 'Buka dulu kata sandinya di aplikasi PDF, simpan, lalu coba lagi.']
-    : e === 'rusak' ? ['PDF tidak bisa dibaca', 'Filenya rusak atau bukan PDF yang sebenarnya. File asli tidak diubah.']
+    : e === 'rusak' ? ['File tidak bisa dibaca', 'Isinya rusak atau tidak cocok dengan jenisnya. File asli tidak diubah.']
+    : e === 'animasi' ? ['Gambar bergerak', 'Gambar bergerak belum bisa dikecilkan, karena gerakannya akan hilang.']
     : e === 'simpan' ? ['Tidak bisa menyimpan', 'Folder asal dan folder Download tidak bisa ditulisi. File asli tidak diubah.']
     : ['Terjadi masalah', String(e)];
   if (k.menyeret && !k.dilepas) return;   // tunggu sampai dilepas, jangan mengganggu seretan
@@ -153,11 +160,11 @@ const galat2 = () => tampil('galat');
 function pilihMode(m) { m === 'batas' ? tampil('batas') : mulai({ mode: m }); }
 
 // ---------- Seretan dari luar ----------
-function mulaiSeret({ jalur, nama, total, gambar, polos }) {
+function mulaiSeret({ jalur, nama, total, jenis, gambar, polos }) {
   if (k.layar === 'proses') return;   // jangan memotong pekerjaan yang berjalan
   clearTimeout(tunda); giliran++; pintaBuka = 0;
   k = kosong();
-  Object.assign(k, { menyeret: true, jalur, file: { n: jalur.length, nama, total, siap: false } });
+  Object.assign(k, { menyeret: true, jalur, file: { n: jalur.length, nama, total, jenis, siap: false } });
   latar(gambar, polos);
   tampil('tab');
 }
@@ -240,7 +247,7 @@ T.event.listen('taksir', ({ payload: p }) => {
   if (p.giliran !== pintaBuka) return;
   k.taksir[p.mode] = p.ukuran;
   const s = badan.querySelector(`[data-mode=${p.mode}] small`);
-  if (s) s.textContent = `sekitar ${teksUkuran(p.ukuran)}`;
+  if (s) s.textContent = perkiraan(p.ukuran);
 });
 T.event.listen('progres', ({ payload: p }) => {
   const c = badan.querySelector('.maju');
@@ -252,7 +259,7 @@ T.event.listen('progres', ({ payload: p }) => {
 T.event.listen('awal', ({ payload: p }) => { if (k.layar === 'proses') return; giliran++; k = kosong(); k.otomatis = p.otomatis; latar(p.gambar, p.polos); tampil('awal'); });
 T.event.listen('dipilih', ({ payload: p }) => {
   giliran++; k = kosong();
-  Object.assign(k, { dilepas: true, jalur: p.jalur, file: { n: p.jalur.length, nama: p.nama, total: p.total, siap: false } });
+  Object.assign(k, { dilepas: true, jalur: p.jalur, file: { n: p.jalur.length, nama: p.nama, total: p.total, jenis: p.jenis, siap: false } });
   latar(p.gambar, p.polos); tampil('pilih'); buka(p.jalur);
 });
 T.event.listen('seret-gerak', seret);

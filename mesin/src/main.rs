@@ -1,5 +1,5 @@
-//! Alat baris perintah untuk menguji mesin: mesin masuk.pdf keluar.pdf <kecil|seimbang|tajam|KB>
-use mesin::{Dokumen, Kendali, Mode};
+//! Alat baris perintah untuk menguji mesin: mesin masuk keluar <kecil|seimbang|tajam|KB>
+use mesin::{Berkas, Kendali, Mode};
 use std::{sync::atomic::AtomicBool, time::Instant};
 
 fn main() {
@@ -11,7 +11,7 @@ fn main() {
         n => Mode::Batas((n.parse::<f64>().expect("angka KB") * 1000.) as usize),
     };
     let (t, batal) = (Instant::now(), AtomicBool::new(false));
-    let d = match Dokumen::buka(std::fs::read(&a[1]).expect("file tidak terbaca")) {
+    let d = match Berkas::buka(std::fs::read(&a[1]).expect("file tidak terbaca")) {
         Ok(d) => d,
         Err(e) => return println!("GALAT|{e:?}"),
     };
@@ -24,7 +24,7 @@ fn main() {
             if let Some((c, _)) = &h.contoh {
                 std::fs::write(format!("{}.contoh.jpg", a[2]), c).unwrap();
             }
-            println!("{:?}|asal {}|hasil {}|taksir {}|{:?}|scan {}|sulit {}|saran {:?}|buka {} ms|taksir {} ms|total {} ms", h.status, d.ukuran(), h.data.len(), taksir, h.setelan, d.ada_scan(), h.sulit_dibaca, h.saran, buka, tt, t.elapsed().as_millis());
+            println!("{:?}|asal {}|hasil {}|taksir {}|{:?}|{}|sulit {}|saran {:?}|buka {} ms|taksir {} ms|total {} ms", h.status, d.ukuran(), h.data.len(), taksir, h.setelan, h.ekstensi, h.sulit_dibaca, h.saran, buka, tt, t.elapsed().as_millis());
         }
         Err(e) => println!("GALAT|{e:?}"),
     }

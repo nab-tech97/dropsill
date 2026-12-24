@@ -1,4 +1,4 @@
-//! Tahu kapan pengguna mulai menyeret file PDF di Windows, tanpa memasang hook.
+//! Tahu kapan pengguna mulai menyeret PDF atau gambar di Windows, tanpa memasang hook.
 //! Caranya: saat Windows menampilkan gambar bayangan seretan ("SysDragImage"), sebuah jendela umpan yang nyaris
 //! tak terlihat diletakkan sekejap di bawah kursor untuk menanyakan apa yang sedang diseret, lalu langsung hilang.
 //!
@@ -23,7 +23,7 @@ use windows_core::{implement, w, Ref};
 
 /// Sedang menyeret hasil keluar dari widget ini sendiri
 pub static SENDIRI: AtomicBool = AtomicBool::new(false);
-/// Seretan PDF sedang ditawarkan ke widget
+/// Seretan file sedang ditawarkan ke widget
 static AKTIF: AtomicBool = AtomicBool::new(false);
 static TURUN: AtomicBool = AtomicBool::new(false);
 static PENERIMA: AtomicIsize = AtomicIsize::new(0);
@@ -69,13 +69,13 @@ impl IDropTarget_Impl for Umpan_Impl {
         unsafe { *e = DROPEFFECT_NONE };
         let baru = S.with_borrow_mut(|s| !std::mem::replace(&mut s.selesai_cek, true));
         if baru {
-            let pdf = d.as_ref().map(jalur_file).unwrap_or_default();
-            catat(format!("DISERET {} pdf", pdf.len()));
-            if !pdf.is_empty() {
+            let file = d.as_ref().map(jalur_file).unwrap_or_default();
+            catat(format!("DISERET {} file", file.len()));
+            if !file.is_empty() {
                 S.with_borrow_mut(|s| s.tampil = true);
                 // Dikerjakan setelah umpan disembunyikan, supaya seretannya tidak tersendat
                 let app = APP.with_borrow(|a| a.clone());
-                std::thread::spawn(move || app.map(|a| tampilkan(&a, pdf)));
+                std::thread::spawn(move || app.map(|a| tampilkan(&a, file)));
             }
         }
         Ok(())
@@ -140,13 +140,13 @@ impl IDropTarget_Impl for Penerima_Impl {
     }
 }
 
-fn tampilkan(app: &AppHandle, pdf: Vec<PathBuf>) {
+fn tampilkan(app: &AppHandle, file: Vec<PathBuf>) {
     if kerja::sedang_bekerja(app) {
         return;
     }
     let (gambar, polos) = layar::siapkan(app);
     AKTIF.store(true, Relaxed);
-    let mut d = kerja::ringkas(&pdf);
+    let mut d = kerja::ringkas(&file);
     d["gambar"] = json!(gambar);
     d["polos"] = json!(polos);
     let _ = app.emit("seret-mulai", d);
@@ -171,7 +171,7 @@ fn jalur_file(d: &IDataObject) -> Vec<PathBuf> {
             let mut b = vec![0u16; DragQueryFileW(h, i, None) as usize + 1];
             let n = DragQueryFileW(h, i, Some(&mut b)) as usize;
             let p = PathBuf::from(std::ffi::OsString::from_wide(&b[..n]));
-            if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+            if kerja::didukung(&p) {
                 hasil.push(p);
             }
         }

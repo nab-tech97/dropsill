@@ -38,7 +38,7 @@ pub fn sambut(app: &AppHandle) {
 
 pub fn pilih_file(app: &AppHandle) {
     let a = app.clone();
-    app.dialog().file().add_filter("PDF", &["pdf"]).set_title("Pilih PDF").pick_files(move |f| {
+    app.dialog().file().add_filter("PDF dan gambar", &kerja::EKSTENSI).set_title("Pilih file").pick_files(move |f| {
         let jalur: Vec<_> = f.unwrap_or_default().into_iter().filter_map(|p| p.into_path().ok()).collect();
         if jalur.is_empty() {
             return;
@@ -80,13 +80,13 @@ fn main() {
             layar::rapikan(h);
 
             let nyala = app.autolaunch().is_enabled().unwrap_or(false);
-            let pilih = MenuItem::with_id(app, "pilih", "Pilih PDF…", true, None::<&str>)?;
+            let pilih = MenuItem::with_id(app, "pilih", "Pilih file…", true, None::<&str>)?;
             let auto = CheckMenuItem::with_id(app, "auto", "Nyala bersama Windows", true, nyala, None::<&str>)?;
             let keluar = MenuItem::with_id(app, "keluar", "Keluar", true, None::<&str>)?;
             let centang = auto.clone();
             TrayIconBuilder::with_id("tray")
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Widget File: seret PDF ke tepi kanan layar")
+                .tooltip("Widget File: seret PDF atau gambar ke tepi kanan layar")
                 .menu(&Menu::with_items(app, &[&pilih, &auto, &keluar])?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, e| match e.id().as_ref() {

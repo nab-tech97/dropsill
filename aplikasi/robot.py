@@ -120,6 +120,17 @@ def uji_banyak():
     klik(*a); U.keybd_event(17, 0, 0, 0); klik(*b); time.sleep(.9); d = len(isi()); geser(b[0]+2, b[1], 3); tekan(); U.keybd_event(17, 0, 2, 0); geser(b[0]+80, b[1]+30, 14)
     p = ke_panel(d); time.sleep(1); foto('50_banyak'); ke_kotak(p, 'seimbang'); d = len(isi()); lepas(); tunggu(r'TERSIMPAN (.+)', d); time.sleep(2.5); foto('51_banyak_hasil'); cek('Dua PDF sekaligus', isi()[d:].count('TERSIMPAN') == 2)
     p = area('panel', d); klik(p[0]+80, p[1]+p[3]-42); time.sleep(4); foto('52_folder', True); w = [x.window_text() for x in Desktop(backend='uia').windows(class_name='CabinetWClass')]; cek('Tombol Folder membuka foldernya', len(w) >= 1, str(w)); tutup()
+def uji_gambar():
+    F = KERJA.parent/'uji-gambar'; F.mkdir(exist_ok=True); im = Image.effect_mandelbrot((3000, 2000), (-2.2, -1.2, 0.8, 1.2), 90).convert('L'); im = Image.merge('RGB', (im, im.rotate(180), im.transpose(0))); d = Image.effect_noise(im.size, 30).convert('RGB'); im = Image.blend(im, d, .3)
+    im.paste((255, 0, 0), (0, 0, 700, 500)); e = Image.Exif(); e[0x0112] = 6; e.get_ifd(0x8825).update({1: 'S', 2: (6.0, 12.0, 0.0), 3: 'E', 4: (106.0, 49.0, 0.0)}); im.save(F/'fotohp.jpg', quality=96, exif=e); im.resize((1500, 1000)).save(F/'pngfoto.png'); (F/'berkas.pdf').write_bytes((KERJA/'lamaran.pdf').read_bytes()); (F/'palsu.png').write_bytes(b'bukan gambar')
+    for x in Desktop(backend='uia').windows(class_name='CabinetWClass'): U.PostMessageW(W.HWND(x.handle), 0x10, 0, 0)
+    time.sleep(2); subprocess.Popen(['explorer.exe', str(F)]); time.sleep(4); ada = lambda d: [Path(x.strip()) for x in re.findall(r'TERSIMPAN (.+)', isi()[d:])]
+    d = angkat('fotohp.jpg'); p = ke_panel(d); time.sleep(1); foto('60_foto'); ke_kotak(p, 'kecil'); d = len(isi()); lepas(); tunggu(r'TERSIMPAN (.+)', d); time.sleep(.6); foto('61_foto_hasil'); h = ada(d); g = Image.open(h[0]); r, gr, b = g.convert('RGB').getpixel((g.width-40, 40))
+    cek('Foto HP mengecil, arahnya benar, lokasinya terhapus', g.size == (853, 1280) and r > 200 and gr < 80 and len(g.getexif()) == 0 and h[0].suffix == '.jpg', f"{(F/'fotohp.jpg').stat().st_size//1000} KB jadi {h[0].stat().st_size//1000} KB {g.size} sudut={(r, gr, b)} {h[0].name}"); tutup()
+    p = ke_panel(angkat('pngfoto.png')); ke_kotak(p, 'batas'); d = len(isi()); lepas(); p = panel_baru(d); foto('62_batas_foto'); d = len(isi()); klik(p[0]+228, p[1]+145); tunggu(r'TERSIMPAN (.+)', d); time.sleep(.6); foto('63_png'); h = ada(d); cek('Foto PNG jadi JPG di bawah 200 KB', bool(h) and h[0].suffix == '.jpg' and h[0].stat().st_size <= 200000 and Image.open(h[0]).format == 'JPEG', str(h))
+    p = area('panel', d); d = len(isi()); w = item('berkas.pdf'); w = (w[0], w[1]+230); geser(p[0]+150, p[1]+130, 10); time.sleep(.2); tekan(); geser(p[0]+60, p[1]+140, 10); time.sleep(.3); foto('64_seret_gambar', True); U.keybd_event(27, 1, 0, 0); time.sleep(.07); U.keybd_event(27, 1, 2, 0); time.sleep(.3); lepas(); time.sleep(.5); cek('Esc saat menyeret hasil tidak menutup panel', 'SEMBUNYI' not in isi()[d:]); tutup()
+    x = [item(n) for n in ('berkas.pdf', 'fotohp.jpg', 'palsu.png')]; klik(*x[0]); U.keybd_event(17, 0, 0, 0); klik(*x[1]); klik(*x[2]); time.sleep(.9); d = len(isi()); geser(x[2][0]+2, x[2][1], 3); tekan(); U.keybd_event(17, 0, 2, 0); geser(x[2][0]+80, x[2][1]+30, 14)
+    p = ke_panel(d); time.sleep(1.2); foto('65_campur'); ke_kotak(p, 'seimbang'); d = len(isi()); lepas(); tunggu(r'TERSIMPAN .+\n(?:.*\n)*?TERSIMPAN (.+)', d); time.sleep(.8); foto('66_campur_hasil'); h = ada(d); cek('PDF dan gambar sekaligus, yang rusak dilewati', sorted(a.suffix for a in h) == ['.jpg', '.pdf'], str([a.name for a in h])); tutup()
 def uji_diam():
     ps = [q for p in pid_widget() for q in [psutil.Process(p), *psutil.Process(p).children(recursive=True)]]; [q.cpu_percent() for q in ps]; time.sleep(6)
     c = sum(q.cpu_percent() for q in ps); inti = psutil.Process(min(pid_widget())); m = sum(q.memory_info().private for q in ps)/1e6
@@ -135,7 +146,7 @@ b = jalan(uji_utama, True)
 if b: jalan(uji_keluar, b)
 for f in (uji_bukan_pdf, uji_esc, uji_pindah, uji_batas): jalan(f)
 jalan(uji_galat, 'terkunci.pdf', 'terkunci'); jalan(uji_galat, 'rusak.pdf', 'rusak')
-tema(False); jalan(uji_utama, False); jalan(tutup); jalan(uji_banyak); jalan(uji_diam)
+tema(False); jalan(uji_utama, False); jalan(tutup); jalan(uji_banyak); jalan(uji_gambar); jalan(uji_diam)
 cek('Program tidak pernah mati', app.poll() is None, str(app.poll())); app.terminate(); print('LOG', isi()[-3000:])
 for f in sorted(HASIL.glob('*.png')):
     im = Image.open(f); q = 60 if im.width > 500 else 88; b = io.BytesIO(); im.save(b, 'JPEG', quality=q); print(f'GAMBAR {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)

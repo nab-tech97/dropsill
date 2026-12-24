@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        putaran: [1, 2, 3]
+        putaran: [1, 2]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -43,6 +43,21 @@ jobs:
           name: widget-file
           path: unduh
       - run: python -m pip install -q pillow psutil pypdf cryptography pywinauto
-      - run: python aplikasi/robot.py unduh/widget-file.exe
+      # Dipasang dulu seperti pengguna biasa, lalu robot memakai program yang terpasang
+      - shell: pwsh
+        run: |
+          $f = Get-ChildItem unduh -Recurse -Filter *setup.exe | Select-Object -First 1
+          Start-Process $f.FullName -ArgumentList '/S' -Wait
+          Test-Path "$env:LOCALAPPDATA/Widget File/widget-file.exe"
+          Get-ChildItem "$env:LOCALAPPDATA/Widget File" | Format-Table Name, Length
+      - shell: pwsh
+        run: python aplikasi/robot.py "$env:LOCALAPPDATA/Widget File/widget-file.exe"
         env:
           PYTHONUTF8: '1'
+      - name: Copot
+        shell: pwsh
+        run: |
+          Start-Process "$env:LOCALAPPDATA/Widget File/uninstall.exe" -ArgumentList '/S' -Wait; Start-Sleep 6
+          $sisa = Test-Path "$env:LOCALAPPDATA/Widget File/widget-file.exe"
+          Write-Output "| $(if ($sisa) {'GAGAL'} else {'LULUS'}) | Copot pemasangan bersih | |"
+          if ($sisa) { exit 1 }

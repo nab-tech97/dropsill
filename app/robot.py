@@ -166,13 +166,29 @@ def test_album():
     time.sleep(2); subprocess.Popen(['explorer.exe', str(F)]); time.sleep(4)
     def about(f): r = PdfReader(f); return [(round(h.mediabox.width), round(h.mediabox.height), h['/Resources']['/XObject']['/I']['/Width']) for h in r.pages]
     x = [item(n) for n in ('a photo.jpg', 'b wide.png', 'c square.webp')]; click(*x[0]); U.keybd_event(17, 0, 0, 0); click(*x[1]); click(*x[2]); time.sleep(.9); d = len(log_text()); move(x[2][0]+2, x[2][1], 3); press(); U.keybd_event(17, 0, 2, 0); move(x[2][0]+80, x[2][1]+30, 14)
-    p = to_panel(d); time.sleep(.6); move(p[0]+150, p[1]+p[3]-46, 12); time.sleep(.25); snap('90_album_pick'); d = len(log_text()); release(); time.sleep(1.5); p = area('panel', d); snap('91_images')
+    p = to_panel(d); time.sleep(.6); move(p[0]+75, p[1]+p[3]-46, 12); time.sleep(.25); snap('90_album_pick'); d = len(log_text()); release(); time.sleep(1.5); p = area('panel', d); snap('91_images')
     move(p[0]+40, p[1]+88+120, 10); press(); move(p[0]+42, p[1]+84, 20); time.sleep(.3); release(); time.sleep(.4); snap('92_images_moved')
     d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); f = wait_for(r'SAVED (.+)', d); time.sleep(.7); snap('93_album_result'); f = Path(f.strip()) if f else None; v = about(f) if f else []
     check('Three images become one A4 PDF in the dragged order', v == [(595, 842, 400), (595, 842, 800), (842, 595, 1000)] and f.name == 'c square images.pdf', f'{f and f.name} {v}')
     raw = f.read_bytes() if f else b'Exif'; check('Location data stays out of the PDF', b'Exif' not in raw and b'GPS' not in raw); close_panel()
-    p = to_panel(pick_up('a photo.jpg')); move(p[0]+150, p[1]+p[3]-46, 12); d = len(log_text()); release(); time.sleep(1.5); p = area('panel', d); click(p[0]+p[2]-41, p[1]+p[3]-98); time.sleep(.4); snap('94_fit'); d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); f = wait_for(r'SAVED (.+)', d); time.sleep(.5); snap('95_fit_result'); f = Path(f.strip()) if f else None; v = about(f) if f else []
+    click(*item('a photo.jpg')); time.sleep(.9)  # the three files are still selected
+    p = to_panel(pick_up('a photo.jpg')); move(p[0]+75, p[1]+p[3]-46, 12); d = len(log_text()); release(); time.sleep(1.5); p = area('panel', d); click(p[0]+p[2]-41, p[1]+p[3]-98); time.sleep(.4); snap('94_fit'); d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); f = wait_for(r'SAVED (.+)', d); time.sleep(.5); snap('95_fit_result'); f = Path(f.strip()) if f else None; v = about(f) if f else []
     check('One image, page as large as the image', v == [(450, 600, 800)] and f.name == 'a photo.pdf', f'{f and f.name} {v}'); close_panel()
+def test_convert():
+    import pillow_heif; pillow_heif.register_heif_opener()
+    F = WORK.parent/'convert-test'; F.mkdir(exist_ok=True); [x.unlink() for x in F.iterdir()]; base = Image.effect_mandelbrot((1600, 1200), (-2.2, -1.2, 0.8, 1.2), 90); base = Image.merge('RGB', (base, base.rotate(180), base.transpose(0))); base.paste((255, 0, 0), (0, 0, 400, 300))
+    e = Image.Exif(); e[0x010F] = 'Robot'; e.get_ifd(0x8825).update({1: 'S', 2: (6.0, 12.0, 0.0), 3: 'E', 4: (106.0, 49.0, 0.0)}); base.save(F/'phone.heic', quality=85, exif=e); logo = Image.new('RGBA', (600, 400), (0, 0, 0, 0)); ImageDraw.Draw(logo).ellipse((100, 50, 500, 350), fill=(30, 90, 220, 255)); logo.save(F/'logo.png'); base.resize((800, 600)).save(F/'old.jpg', quality=92); before = {x.name: x.read_bytes() for x in F.iterdir()}
+    for x in Desktop(backend='uia').windows(class_name='CabinetWClass'): U.PostMessageW(W.HWND(x.handle), 0x10, 0, 0)
+    time.sleep(2); subprocess.Popen(['explorer.exe', str(F)]); time.sleep(4); found = lambda d: [Path(x.strip()) for x in re.findall(r'SAVED (.+)', log_text()[d:])]
+    def to_formats(d, n): p = to_panel(d); time.sleep(.6); move(p[0]+228, p[1]+p[3]-46, 12); time.sleep(.25); snap(n); d = len(log_text()); release(); time.sleep(1); return area('panel', d)
+    row = lambda p, i: (p[0]+150, p[1]+p[3]-52-68*(2-i))
+    p = to_formats(pick_up('phone.heic'), '100_format_pick'); snap('101_formats'); d = len(log_text()); click(*row(p, 0)); wait_for(r'SAVED (.+)', d); time.sleep(.7); snap('102_jpg_result'); h = found(d); g = Image.open(h[0]) if h else None; c = g and g.convert('RGB').getpixel((60, 60))
+    check('iPhone photo (HEIC) becomes JPG at full size, location removed', bool(h) and h[0].name == 'phone.jpg' and g.format == 'JPEG' and g.size == (1600, 1200) and len(g.getexif()) == 0 and c[0] > 230 and c[1] < 30, f'{h and h[0].name} {g and g.size} {c}'); close_panel()
+    p = to_panel(pick_up('phone.heic')); time.sleep(.8); to_box(p, 'small'); d = len(log_text()); release(); wait_for(r'SAVED (.+)', d); time.sleep(.6); snap('103_heic_small'); h = found(d); check('HEIC can be compressed', bool(h) and h[0].name == 'phone small.jpg' and Image.open(h[0]).size == (1280, 960), str(h)); close_panel(); [x.unlink() for x in h]; (F/'phone.jpg').unlink(missing_ok=True); time.sleep(1)
+    x = [item(n) for n in ('phone.heic', 'logo.png', 'old.jpg')]; click(*x[0]); U.keybd_event(17, 0, 0, 0); click(*x[1]); click(*x[2]); time.sleep(.9); d = len(log_text()); move(x[2][0]+2, x[2][1], 3); press(); U.keybd_event(17, 0, 2, 0); move(x[2][0]+80, x[2][1]+30, 14)
+    p = to_formats(d, '104_three'); d = len(log_text()); click(*row(p, 0)); wait_for(r'SAVED .+\n(?:.*\n)*?SAVED (.+)', d); time.sleep(.8); snap('105_three_result'); h = found(d); check('Three images to JPG: two are made, the JPG is skipped', sorted(a.name for a in h) == ['logo.jpg', 'phone.jpg'], str([a.name for a in h]))
+    check('Transparent parts become white', (F/'logo.jpg').exists() and min(Image.open(F/'logo.jpg').convert('RGB').getpixel((5, 5))) > 250); p = area('panel'); d = len(log_text()); click(p[0]+228, p[1]+p[3]-44); time.sleep(.8); p = area('panel', d); d = len(log_text()); click(*row(p, 2)); wait_for(r'(?:SAVED (?:.+)\n(?:.*\n)*?){2}SAVED (.+)', d); time.sleep(.8); snap('106_webp_result'); h = found(d); check('Redo, then all three to WebP', sorted(a.name for a in h) == ['logo.webp', 'old.webp', 'phone.webp'] and all(Image.open(a).format == 'WEBP' for a in h) and Image.open(F/'logo.webp').convert('RGBA').getpixel((5, 5))[3] == 0, str([a.name for a in h]))
+    check('The converted originals are unchanged', all((F/n).read_bytes() == b for n, b in before.items())); close_panel()
 def test_idle():
     ps = [q for p in widget_pids() for q in [psutil.Process(p), *psutil.Process(p).children(recursive=True)]]; [q.cpu_percent() for q in ps]; time.sleep(6)
     c = sum(q.cpu_percent() for q in ps); core = psutil.Process(min(widget_pids())); m = sum(q.memory_info().private for q in ps)/1e6
@@ -213,7 +229,7 @@ b = run(test_main, True)
 if b: run(test_drag_out, b)
 for f in (test_not_a_pdf, test_esc, test_move, test_limit): run(f)
 run(test_error, 'locked.pdf', 'locked'); run(test_error, 'damaged.pdf', 'damaged')
-theme(False); run(test_main, False); run(close_panel); run(test_many); run(test_images); run(test_merge); run(test_split); run(test_album); run(test_idle); run(test_language)
+theme(False); run(test_main, False); run(close_panel); run(test_many); run(test_images); run(test_merge); run(test_split); run(test_album); run(test_convert); run(test_idle); run(test_language)
 check('The program never stopped', app.poll() is None, str(app.poll())); app.terminate(); print('LOG', log_text()[-3000:])
 for f in sorted(RESULTS.glob('*.png')):
     im = Image.open(f); q = 60 if im.width > 500 else 88; b = io.BytesIO(); im.save(b, 'JPEG', quality=q); print(f'IMAGE {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)

@@ -1,5 +1,5 @@
 //! Command line tool to test the engine: engine merge out.pdf a.pdf b.pdf ..., engine split in.pdf out.pdf 1 2 5,
-//! engine album out.pdf <a4|fit> a.jpg b.png ..., engine preview in.pdf outdir, or engine in out <small|balanced|sharp|KB>
+//! engine convert in out.<jpg|png|webp>, engine album out.pdf <a4|fit> a.jpg b.png ..., engine preview in.pdf outdir, or engine in out <small|balanced|sharp|KB>
 use engine::{AnyFile, Control, Mode};
 use std::{sync::atomic::AtomicBool, time::Instant};
 
@@ -16,6 +16,26 @@ fn main() {
             Err(e) => println!("ERROR|{e:?}"),
         }
         return;
+    }
+    if a[1] == "convert" {
+        let t = Instant::now();
+        let f = match engine::Photo::open(std::fs::read(&a[2]).unwrap()) {
+            Ok(f) => f,
+            Err(e) => return println!("ERROR|{e:?}"),
+        };
+        let open = t.elapsed().as_millis();
+        let to = match a[3].rsplit('.').next() {
+            Some("png") => engine::Format::Png,
+            Some("webp") => engine::Format::Webp,
+            _ => engine::Format::Jpg,
+        };
+        return match f.convert(to) {
+            Ok(d) => {
+                println!("Done|{} bytes|open {open} ms|total {} ms", d.len(), t.elapsed().as_millis());
+                std::fs::write(&a[3], d).unwrap()
+            }
+            Err(e) => println!("ERROR|{e:?}"),
+        };
     }
     if a[1] == "album" {
         let b: Vec<_> = a[4..].iter().map(|p| engine::Part { name: String::new(), data: std::fs::read(p).unwrap() }).collect();

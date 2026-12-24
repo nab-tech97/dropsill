@@ -1,7 +1,7 @@
-//! Commands called by the interface: open PDFs and images, shrink, merge, split, save, and drag the result out.
+//! Commands called by the interface: open PDFs and images, shrink, merge, split, convert, save, and drag the result out.
 use crate::{log, lang::pick, screen};
 use base64::Engine;
-use engine::{AnyFile, Photo, Preview, EngineError, Control, Mode, Status};
+use engine::{AnyFile, Format, Photo, Preview, EngineError, Control, Mode, Status};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -63,7 +63,9 @@ pub fn summary(paths: &[PathBuf]) -> Value {
     json!({ "kind": kind(paths), "paths": paths, "name": paths[0].file_stem().unwrap_or_default().to_string_lossy(), "total": total })
 }
 
-pub const EXTENSIONS: [&str; 5] = ["pdf", "jpg", "jpeg", "png", "webp"];
+pub const EXTENSIONS: [&str; 8] = ["pdf", "jpg", "jpeg", "png", "webp", "heic", "heif", "hif"];
+/// Pixels of opened images that may stay in memory; the rest is opened again when needed
+const KEEP_OPEN: usize = 500_000_000;
 
 fn extension_of(p: &Path) -> String {
     p.extension().unwrap_or_default().to_string_lossy().to_lowercase()
@@ -89,6 +91,7 @@ fn code(g: EngineError) -> String {
             "damaged".into()
         }
         EngineError::Animated => "animated".into(),
+        EngineError::TooLarge => "toolarge".into(),
         EngineError::Cancelled => "cancel".into(),
     }
 }
@@ -119,13 +122,19 @@ pub async fn open(app: AppHandle, paths: Vec<PathBuf>, turn: u64) -> Result<Valu
     desk.files.lock().unwrap().clear();
     let a = app.clone();
     let (files, info) = background(move || {
-        let (mut v, mut bad) = (vec![], None);
+        let (mut v, mut bad, mut used) = (vec![], None, 0);
         for p in paths {
             if cancel.load(SeqCst) {
                 return Err("cancel".into());
             }
             match std::fs::read(&p).map_err(|_| "damaged".to_string()).and_then(|b| AnyFile::open(b).map_err(code)) {
-                Ok(doc) => v.push(Arc::new(OpenFile { path: p, doc })),
+                Ok(AnyFile::Image(f)) if used + f.memory() > KEEP_OPEN && !v.is_empty() => v.push(Arc::new(OpenFile { path: p, doc: AnyFile::Later(f.into_original()) })),
+                Ok(doc) => {
+                    if let AnyFile::Image(f) = &doc {
+                        used += f.memory();
+                    }
+                    v.push(Arc::new(OpenFile { path: p, doc }))
+                }
                 Err(e) => bad = Some((bad.map_or(0, |(n, _)| n) + 1, e)),
             }
         }
@@ -270,13 +279,26 @@ fn note(v: &[Made], skipped: u32) -> Option<String> {
     if v.iter().any(|j| j.h.extension == "jpg" && extension_of(&j.path) == "png" && j.h.data.len() < j.len_before) {
         c.push(pick("PNG photos are saved as JPG, which is much smaller.", "Foto PNG disimpan sebagai JPG supaya jauh lebih kecil.").to_string());
     }
+    if v.iter().any(|j| j.h.extension == "jpg" && is_heic(&j.path) && j.h.data.len() < j.len_before) {
+        c.push(heic_note().into());
+    }
     if unchanged > 0 {
         c.push(if crate::lang::indonesian() { format!("{unchanged} file sudah kecil, jadi tidak dibuatkan salinan.") } else if unchanged == 1 { "1 file was already small, so it was not copied.".into() } else { format!("{unchanged} files were already small, so they were not copied.") });
     }
-    if skipped > 0 {
-        c.push(if crate::lang::indonesian() { format!("{skipped} file dilewati karena tidak bisa dibuka.") } else if skipped == 1 { "1 file was skipped because it could not be opened.".into() } else { format!("{skipped} files were skipped because they could not be opened.") });
-    }
+    c.extend(skipped_note(skipped));
     (!c.is_empty()).then(|| c.join(" "))
+}
+
+fn skipped_note(n: u32) -> Option<String> {
+    (n > 0).then(|| if crate::lang::indonesian() { format!("{n} file dilewati karena tidak bisa dibuka.") } else if n == 1 { "1 file was skipped because it could not be opened.".into() } else { format!("{n} files were skipped because they could not be opened.") })
+}
+
+fn is_heic(p: &Path) -> bool {
+    matches!(extension_of(p).as_str(), "heic" | "heif" | "hif")
+}
+
+fn heic_note() -> &'static str {
+    pick("HEIC photos are saved as JPG, which opens anywhere.", "Foto HEIC disimpan sebagai JPG supaya bisa dibuka di mana saja.")
 }
 
 struct Made {
@@ -294,7 +316,7 @@ fn size_text(b: usize) -> String {
 pub async fn save(app: AppHandle) -> Result<Outcome, String> {
     let desk = app.state::<Desk>();
     let t = std::mem::take(&mut *desk.pending.lock().unwrap());
-    let convert = t.iter().any(|t| t.extension == "jpg" && extension_of(&t.path) == "png").then(|| pick("PNG photos are saved as JPG, which is much smaller.", "Foto PNG disimpan sebagai JPG supaya jauh lebih kecil.").to_string());
+    let convert = t.iter().any(|t| t.extension == "jpg" && extension_of(&t.path) == "png").then(|| pick("PNG photos are saved as JPG, which is much smaller.", "Foto PNG disimpan sebagai JPG supaya jauh lebih kecil.").to_string()).or(t.iter().any(|t| t.extension == "jpg" && is_heic(&t.path)).then(|| heic_note().to_string()));
     let before = desk.files.lock().unwrap().iter().map(|b| b.doc.size()).sum();
     let a = app.clone();
     let (write, after) = background(move || {
@@ -371,6 +393,83 @@ async fn combine(app: AppHandle, paths: Vec<PathBuf>, suffix: &'static str, f: i
     let file = vec![p.file_name().unwrap_or_default().to_string_lossy().into()];
     *desk.outputs.lock().unwrap() = vec![p];
     Ok(Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note: None, pages: Some(pages), folder: None })
+}
+
+/// Images to another format, one at a time so that many photos do not fill the memory
+#[tauri::command]
+pub async fn convert(app: AppHandle, paths: Vec<PathBuf>, to: String) -> Result<Outcome, String> {
+    let to = match to.as_str() {
+        "jpg" => Format::Jpg,
+        "png" => Format::Png,
+        _ => Format::Webp,
+    };
+    let desk = app.state::<Desk>();
+    let cancel = desk.new_cancel(); // stops opening and size estimates that are still running
+    desk.busy.fetch_add(1, SeqCst);
+    let guard = BusyGuard(app.clone());
+    let a = app.clone();
+    let (write, after, before, note) = background(move || {
+        let _guard = guard;
+        let (mut write, mut after, mut before) = (vec![], 0, 0);
+        let (mut same, mut skipped, mut white, mut error) = (0, 0, false, None);
+        let r = (|| {
+            for (i, p) in paths.iter().enumerate() {
+                if cancel.load(SeqCst) {
+                    return Err("cancel".to_string());
+                }
+                let made = std::fs::read(p).map_err(|_| "damaged".to_string()).and_then(|b| {
+                    let f = Photo::open(b).map_err(code)?;
+                    // A file with the wrong extension is still made anew
+                    if f.format() == to && extension_of(p).replace("jpeg", "jpg") == to.extension() {
+                        return Ok(None);
+                    }
+                    Ok(Some((f.convert(to).map_err(code)?, f.size(), f.is_transparent())))
+                });
+                match made {
+                    Ok(None) => same += 1,
+                    Ok(Some((data, size, transparent))) => {
+                        if cancel.load(SeqCst) {
+                            return Err("cancel".into());
+                        }
+                        write.push(write_copy(&a, p, "", to.extension(), &data)?);
+                        after += data.len();
+                        before += size;
+                        white |= transparent && to == Format::Jpg;
+                    }
+                    Err(e) => {
+                        skipped += 1;
+                        error = Some(e);
+                    }
+                }
+                let _ = a.emit("progress", (i + 1) as f32 / paths.len() as f32);
+            }
+            Ok(())
+        })();
+        if let Err(e) = r {
+            write.iter().for_each(|f| drop(std::fs::remove_file(f))); // only the copies we just made ourselves
+            return Err(e);
+        }
+        if write.is_empty() {
+            return Err(error.unwrap_or("same".into()));
+        }
+        let mut c = vec![];
+        if white {
+            c.push(pick("JPG has no transparency, so those parts became white.", "JPG tidak bisa transparan, jadi bagian itu menjadi putih.").to_string());
+        }
+        if to == Format::Png && after > before * 3 / 2 {
+            c.push(pick("PNG keeps every detail, so photos take more space.", "PNG menyimpan semua detail, jadi foto memakan lebih banyak tempat.").into());
+        }
+        if same > 0 {
+            let name = to.extension().to_uppercase().replace("WEBP", "WebP");
+            c.push(if crate::lang::indonesian() { format!("{same} file sudah {name}, jadi dilewati.") } else if same == 1 { format!("1 file was already {name}, so it was skipped.") } else { format!("{same} files were already {name}, so they were skipped.") });
+        }
+        c.extend(skipped_note(skipped));
+        Ok((write, after, before, (!c.is_empty()).then(|| c.join(" "))))
+    })
+    .await?;
+    let file = write.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().into()).collect();
+    *desk.outputs.lock().unwrap() = write;
+    Ok(Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note, pages: None, folder: None })
 }
 
 /// Page count of one PDF; its page pictures can be asked for afterwards

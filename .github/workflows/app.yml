@@ -42,7 +42,7 @@ jobs:
         with:
           name: widget-file
           path: download
-      - run: python -m pip install -q pillow psutil pypdf cryptography pywinauto
+      - run: python -m pip install -q pillow pillow-heif psutil pypdf cryptography pywinauto
       # Install it first like a normal user, then let the robot use the installed program
       - shell: pwsh
         run: |

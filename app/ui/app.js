@@ -19,6 +19,8 @@ const SLIDERS = '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 
 const MERGE = icon('<rect x="4" y="8" width="11" height="12" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3"/>');
 const SPLIT = icon('<rect x="3" y="4" width="8" height="16" rx="2"/><path d="M15 4h2M21 8V6a2 2 0 0 0-2-2M21 12v0M21 16v2a2 2 0 0 1-2 2M15 20h2"/>');
 const TOPDF = icon('<path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M13 3v4a2 2 0 0 0 2 2h4M8 18l3-4 2 2.500 1.500-1.500L16 18z"/>');
+const SWAP = icon('<path d="M4 9h13M13.500 5.500L17 9l-3.500 3.500M20 15H7M10.500 11.500L7 15l3.500 3.500"/>');
+const FORMATS = { jpg: 'JPG', png: 'PNG', webp: 'WebP' };
 const TICK = icon('<path d="M5 12.500l4.500 4.500L19 7.500"/>', 12, 3);
 const GRIP = `<svg aria-hidden="true" width="12" height="18" viewBox="0 0 12 18" fill="currentColor">${[3, 9, 15].map(y => `<circle cx="3" cy="${y}" r="1.5"/><circle cx="9" cy="${y}" r="1.5"/>`).join('')}</svg>`;
 const LEVELS = [['small', sheet(6, 8)], ['balanced', sheet(9, 12)], ['sharp', sheet(13, 17)], ['limit', SLIDERS]];
@@ -53,7 +55,7 @@ const SCREENS = {
       return `<button class="box ${(k.highlight ?? 'balanced') === m ? 'active' : ''}" data-mode="${m}">${i}<span><b>${say.levels[m]}</b><small>${s}</small></span></button>`;
     }).join('');
     const low = (m, i, t, c = '') => `<button class="box low ${c} ${k.highlight === m ? 'active' : ''}" data-mode="${m}">${i}<b>${t}</b></button>`;
-    const merge = isImage() ? low('album', TOPDF, k.file.n > 1 ? say.allToPdf : say.toPdf, 'wide') : k.file.kind !== 'pdf' ? '' : k.file.n > 1 ? low('merge', MERGE, say.mergeAll, 'wide') : low('merge', MERGE, say.merge) + low('split', SPLIT, say.split);
+    const merge = isImage() ? low('album', TOPDF, say.toPdf) + low('format', SWAP, say.convert) : k.file.kind !== 'pdf' ? '' : k.file.n > 1 ? low('merge', MERGE, say.mergeAll, 'wide') : low('merge', MERGE, say.merge) + low('split', SPLIT, say.split);
     return header() + `<div class="pair">${boxes}${merge}</div>` + (k.file.signed ? `<span class="dim">${say.signedShrink}</span>` : '');
   },
   merge() {
@@ -73,6 +75,11 @@ const SCREENS = {
       <div class="toggle"><span id="le">${say.eachPage}</span><button role="switch" aria-labelledby="le" aria-checked="${d.each}" data-action="each"></button></div>
       ${d.signed ? `<span class="dim">${say.signedSplit}</span>` : ''}<button class="primary" data-action="splitNow" ${splitReady() ? '' : 'disabled'}>${splitText()}</button>`;
   },
+  format() {
+    const same = f => k.paths.every(p => new RegExp(`\\.${f === 'jpg' ? 'jpe?g' : f}$`, 'i').test(p));
+    const boxes = Object.entries(FORMATS).map(([f, t]) => `<button class="box low format" data-format="${f}" ${same(f) ? 'disabled' : ''}><b>${t}</b><small>${same(f) && k.file.n === 1 ? say.already(t) : say.formats[f]}</small></button>`).join('');
+    return header() + `<div class="stack tight"><span class="dim">${say.changeFormat}</span>${boxes}</div>`;
+  },
   limit() {
     const p = (isImage() ? [100, 200, 500, 1000] : [200, 500, 1000, 2000]).map(v => `<button class="pill" data-kb="${v}">${sizeText(v * 1000)}</button>`).join('');
     return header() + `<div class="stack" style="gap:10px"><span class="dim">${k.file.n > 1 ? say.underEach : say.under}</span><div class="pair">${p}</div>
@@ -82,12 +89,12 @@ const SCREENS = {
   working() {
     const m = k.mode.mode;
     return `<div><div class="ring"><svg width="124" height="124" role="img" aria-label="${say.progress}"><circle cx="62" cy="62" r="52"/><circle class="bar" cx="62" cy="62" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg><span>0%</span></div>
-      <div class="center dim" style="padding-top:14px;font-size:14px">${m === 'merge' ? say.merging(k.list?.length) : m === 'album' ? say.makingPdf : m === 'split' ? say.extracting(chosen().length) : m === 'limit' ? say.shrinkingTo(sizeText(k.mode.kb * 1000)) : say.shrinking[m]}</div></div>
+      <div class="center dim" style="padding-top:14px;font-size:14px">${m === 'format' ? say.converting(k.file.n, FORMATS[k.mode.to]) : m === 'merge' ? say.merging(k.list?.length) : m === 'album' ? say.makingPdf : m === 'split' ? say.extracting(chosen().length) : m === 'limit' ? say.shrinkingTo(sizeText(k.mode.kb * 1000)) : say.shrinking[m]}</div></div>
       <button class="secondary" data-action="cancel">${say.cancel}</button>`;
   },
   result() {
     const h = k.result, [a, s] = size(h.after), t = `${a} ${s}`;
-    const from = h.folder ? say.onePageEach(t) : k.split ? say.takenFrom(esc(k.file.name), t) : h.pages ? (k.mode.mode === 'album' ? say.fromImages : say.mergedInto)(k.list?.length, t) : say.fromSize(sizeText(h.before));
+    const from = h.folder ? say.onePageEach(t) : k.split ? say.takenFrom(esc(k.file.name), t) : h.pages ? (k.mode.mode === 'album' ? say.fromImages : say.mergedInto)(k.list?.length, t) : k.mode.to ? say.asFormat(FORMATS[k.mode.to], sizeText(h.before)) : say.fromSize(sizeText(h.before));
     return `<div class="center"><div class="figure"><b>${h.pages ?? a}</b>${h.folder ? say.fileWord : h.pages ? say.pageWord(h.pages) : s}</div><span class="dim name" style="font-size:14px;font-weight:400;max-width:100%">${from}</span></div>
       <button class="out" id="out">${badge()}<div><b>${say.dragOut}</b><small>${h.folder ? esc(h.folder) : h.file.length > 1 ? say.count(h.file.length) : esc(h.file[0])}</small></div></button>
       ${h.note ? `<span class="dim">${esc(h.note)}</span>` : ''}
@@ -165,7 +172,7 @@ async function open(paths) {
     if (g !== turn) return;
     k.file = f;
     if (k.waiting) { const m = k.waiting; k.waiting = null; return start(m); }
-    if (k.screen === 'pick') show('pick');
+    if (k.screen === 'pick' || k.screen === 'format') show(k.screen);
   } catch (e) { if (g === turn && e !== 'cancel') error(e); }
 }
 function error(e) {
@@ -187,7 +194,7 @@ async function start(mode) {
   } catch (e) { if (g === turn && e !== 'cancel') error(e); }
 }
 const showError = () => show('error');
-function pickMode(m) { m === 'merge' || m === 'album' ? openList(m) : m === 'split' ? openSplit() : m === 'limit' ? show('limit') : start({ mode: m }); }
+function pickMode(m) { m === 'merge' || m === 'album' ? openList(m) : m === 'split' ? openSplit() : m === 'format' ? openFormat() : m === 'limit' ? show('limit') : start({ mode: m }); }
 
 // ---------- Merge PDFs, or put images in a PDF ----------
 let a4 = true;
@@ -277,6 +284,20 @@ function dragAdd(e) {
   if (e.type !== 'drop') return armAdd(true);
   const j = k.add; k.add = null;
   addFiles(j);
+}
+
+// ---------- Change the image format ----------
+function openFormat() { return k.error ? showError() : show('format'); }
+async function convert(to) {
+  const g = ++turn; openTurn = 0;
+  k.mode = { mode: 'format', to };
+  show('working');
+  try {
+    const h = await call('convert', { paths: k.paths, to });
+    if (g !== turn) return;
+    k.result = h;
+    show('result');
+  } catch (e) { if (g === turn && e !== 'cancel') error(e); }
 }
 
 // ---------- Split a PDF ----------
@@ -438,17 +459,18 @@ content.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b || b.id === 'out' || b.closest('form')) return;
   if (b.dataset.mode) return pickMode(b.dataset.mode);
+  if (b.dataset.format) return convert(b.dataset.format);
   if (b.dataset.leaf) return clickLeaf(+b.dataset.leaf, e.shiftKey);
   if (b.dataset.remove) { k.list.splice(+b.dataset.remove, 1); k.info = ''; return show('merge'); }
   if (b.dataset.kb) return start({ mode: 'limit', kb: +b.dataset.kb });
   switch (b.dataset.action) {
     case 'close': return hide();
-    case 'cancel': turn++; call('cancel'); k.waiting = null; if (k.list) return show('merge'); if (k.split) return show('split'); return k.file.ready ? show('pick') : hide();
+    case 'cancel': turn++; call('cancel'); k.waiting = null; if (k.list) return show('merge'); if (k.split) return show('split'); if (k.mode?.to) return show('format'); return k.file.ready ? show('pick') : hide();
     case 'mergeNow': return mergeNow();
     case 'a4': a4 = !a4; return b.setAttribute('aria-checked', a4);
     case 'splitNow': return splitNow();
     case 'each': k.split.each = !k.split.each; return refreshSplit();
-    case 'redo': k.result = null; return show(k.list ? 'merge' : k.split ? 'split' : 'pick');
+    case 'redo': k.result = null; return show(k.list ? 'merge' : k.split ? 'split' : k.mode?.to ? 'format' : 'pick');
     case 'folder': return call('folder').catch(error);
     case 'pickfile': return call('pickfile');
     case 'autostart': k.autostart = await call('autostart', { on: !k.autostart }); return show('welcome');

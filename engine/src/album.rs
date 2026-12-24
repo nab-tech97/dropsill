@@ -89,14 +89,14 @@ fn read(b: &[u8]) -> Result<Picture, EngineError> {
     if let Some(g) = direct {
         return Ok(g);
     }
-    // Everything a PDF cannot hold directly: WebP, transparency, print colors, unusual variants
+    // Everything a PDF cannot hold directly: WebP, HEIC, transparency, print colors, unusual variants
     let failed = || EngineError::Damaged("the image cannot be placed".into());
     let f = Photo::open(b.to_vec())?;
     let px = f.px.on_white();
-    if f.format == Format::Jpg || looks_like_photo(&px) {
+    if matches!(f.format, Format::Jpg | Format::Heic) || looks_like_photo(&px) {
         return px.jpeg_icc(92, f.icc.as_deref()).and_then(|j| read_jpg(&j)).ok_or_else(failed);
     }
-    write_png(&px, 0, f.icc.as_deref()).and_then(|b| read_png(&b)).ok_or_else(failed)
+    write_png(&px, 0, f.icc.as_deref(), false).and_then(|b| read_png(&b)).ok_or_else(failed)
 }
 
 /// Keeps the image data and drops every note around it, including pictures or video that some phones append

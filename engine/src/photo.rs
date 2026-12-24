@@ -1,4 +1,4 @@
-//! Compresses JPG, PNG and WebP images. Location and camera data stay out of the copy; orientation and color profile are kept.
+//! Compresses and converts JPG, PNG, WebP and HEIC images. Location and camera data stay out of the copy; orientation and color profile are kept.
 use crate::pixels::Pixels;
 use crate::{EngineError, Outcome, Control, Mode, Setting, Status};
 use std::borrow::Cow;
@@ -16,6 +16,8 @@ pub enum Format {
     Jpg,
     Png,
     Webp,
+    /// Photos from iPhones and some cameras. Only read, never written.
+    Heic,
 }
 
 impl Format {
@@ -24,6 +26,7 @@ impl Format {
             Format::Jpg => "jpg",
             Format::Png => "png",
             Format::Webp => "webp",
+            Format::Heic => "heic",
         }
     }
     pub fn detect(b: &[u8]) -> Option<Format> {
@@ -31,6 +34,7 @@ impl Format {
             [0xFF, 0xD8, 0xFF, ..] => Some(Format::Jpg),
             [0x89, b'P', b'N', b'G', ..] => Some(Format::Png),
             [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some(Format::Webp),
+            [_, _, _, _, b'f', b't', b'y', b'p', a @ .., ] if matches!(a.get(..4), Some(b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"mif1" | b"msf1" | b"heif")) => Some(Format::Heic),
             _ => None,
         }
     }
@@ -39,7 +43,7 @@ impl Format {
 pub struct Photo {
     original: Vec<u8>,
     pub format: Format,
-    /// Format of the copy. A PNG that holds a photo is saved as JPG.
+    /// Format of the copy. A PNG that holds a photo and every HEIC is saved as JPG.
     pub result: Format,
     pub(crate) px: Pixels,
     pub(crate) icc: Option<Vec<u8>>,
@@ -64,10 +68,16 @@ impl Photo {
             Format::Jpg => open_jpg(&original),
             Format::Png => open_png(&original),
             Format::Webp => open_webp(&original),
+            Format::Heic => open_heic(&original),
         }?;
         let px = drop_opaque_alpha(px);
         let px = rotate(px, exif.as_deref().and_then(orientation).unwrap_or(1));
-        let result = if format == Format::Png && looks_like_photo(&px) { Format::Jpg } else { format };
+        let result = match format {
+            Format::Png if looks_like_photo(&px) => Format::Jpg,
+            Format::Heic if px.channels == 4 => Format::Png,
+            Format::Heic => Format::Jpg,
+            other => other,
+        };
         Ok(Photo { original, format, result, px, icc, cache: Mutex::default() })
     }
 
@@ -120,10 +130,41 @@ impl Photo {
         let p = self.at_side(c.side);
         let icc = self.icc.as_deref();
         match self.result {
-            Format::Jpg => p.jpeg_icc(c.quality, icc),
-            Format::Webp => write_webp(&p, c.quality, icc),
-            Format::Png => write_png(&p, c.colors, icc),
+            Format::Jpg | Format::Heic => p.jpeg_icc(c.quality, icc),
+            Format::Webp => write_webp(&p, Some(c.quality), icc),
+            Format::Png => write_png(&p, c.colors, icc, false),
         }
+    }
+
+    pub fn format(&self) -> Format {
+        self.format
+    }
+
+    /// Bytes of memory the opened pixels take
+    pub fn memory(&self) -> usize {
+        self.px.data.len()
+    }
+
+    pub fn into_original(self) -> Vec<u8> {
+        self.original
+    }
+
+    pub fn is_transparent(&self) -> bool {
+        self.px.channels == 4
+    }
+
+    /// The same image in another format, at its full size
+    pub fn convert(&self, to: Format) -> Result<Vec<u8>, EngineError> {
+        let icc = self.icc.as_deref();
+        let d = match to {
+            Format::Webp if self.side() > 16383 => return Err(EngineError::TooLarge),
+            // Flat colors and text in a PNG would get smudges; without loss they are small anyway
+            Format::Webp if self.format == Format::Png && self.result == Format::Png => write_webp(&self.px, None, icc),
+            Format::Webp => write_webp(&self.px, Some(90), icc),
+            Format::Png => write_png(&self.px, 0, icc, looks_like_photo(&self.px)),
+            Format::Jpg | Format::Heic => self.px.on_white().jpeg_icc(92, icc),
+        };
+        d.ok_or(EngineError::Damaged("the image cannot be written".into()))
     }
 
     fn level(&self, m: Mode) -> Option<Vec<u8>> {
@@ -275,6 +316,35 @@ fn open_webp(b: &[u8]) -> Opened {
     Ok((Pixels { w, h, channels, data }, d.icc_profile().ok().flatten(), d.exif_metadata().ok().flatten()))
 }
 
+/// Colors become sRGB: iPhones use Display P3 or HDR, which many apps show wrong. Rotation is applied by the reader.
+fn open_heic(b: &[u8]) -> Opened {
+    let mut o = heifer::Options::default();
+    o.fallback_to_coded_color = true;
+    let r = |e: heifer::Error| EngineError::Damaged(format!("{e:?}"));
+    let g = if ordinary_colors(b) { heifer::decode_rgba8(b, &o) } else { heifer::decode_srgb_rgba8(b, &o) }.map_err(r)?;
+    Ok((Pixels { w: g.width as u32, h: g.height as u32, channels: 4, data: g.data }, None, None))
+}
+
+/// Many Android photos are labeled as video colors (BT.709) but meant as sRGB. Converting them, as the
+/// label asks, makes the shadows too light; other programs show them as they are.
+fn ordinary_colors(b: &[u8]) -> bool {
+    use heifer_isobmff::boxes::{ColorInfo, Property};
+    let Ok(f) = heifer::HeifFile::parse(b) else { return false };
+    // Photos are often a grid of tiles; the label may be on the tiles only
+    let tile = f.referenced_items(f.primary_id, b"dimg").first().copied();
+    for id in [Some(f.primary_id), tile].into_iter().flatten() {
+        for p in f.item_properties(id).into_iter().flatten() {
+            match p {
+                Property::Color(ColorInfo::Icc(_)) => return false,
+                Property::Color(ColorInfo::Nclx { primaries, transfer, .. }) => return matches!(primaries, 1 | 2 | 5 | 6) && matches!(transfer, 1 | 2 | 6 | 13..=15),
+                _ => {}
+            }
+        }
+    }
+    // No label at all: only HDR needs converting, and that never has just 8 bits
+    heifer::read_info(b).is_ok_and(|i| i.bit_depth == 8)
+}
+
 /// Photo orientation (1 to 8) from the EXIF data
 pub(crate) fn orientation(e: &[u8]) -> Option<u8> {
     let e = e.strip_prefix(b"Exif\0\0").unwrap_or(e);
@@ -342,7 +412,8 @@ pub(crate) fn looks_like_photo(p: &Pixels) -> bool {
     all > 0 && same * 100 < all * 40 && colors.len() >= if k == 1 { 120 } else { 3000 }
 }
 
-fn write_webp(p: &Pixels, quality: u8, icc: Option<&[u8]>) -> Option<Vec<u8>> {
+/// Without a quality the image is stored without any loss
+fn write_webp(p: &Pixels, quality: Option<u8>, icc: Option<&[u8]>) -> Option<Vec<u8>> {
     let expanded = (p.channels == 1).then(|| p.data.iter().flat_map(|&v| [v; 3]).collect::<Vec<u8>>());
     let px = expanded.as_ref().unwrap_or(&p.data);
     let k = if p.channels == 4 { 4 } else { 3 };
@@ -353,7 +424,12 @@ fn write_webp(p: &Pixels, quality: u8, icc: Option<&[u8]>) -> Option<Vec<u8>> {
     let mut o = std::ptr::null_mut();
     // Safe: the length of px has been checked against the width, height and channel count
     let m = unsafe {
-        let n = if k == 4 { libwebp_sys::WebPEncodeRGBA(px.as_ptr(), w, h, row, quality as f32, &mut o) } else { libwebp_sys::WebPEncodeRGB(px.as_ptr(), w, h, row, quality as f32, &mut o) };
+        let n = match (quality, k) {
+            (Some(q), 4) => libwebp_sys::WebPEncodeRGBA(px.as_ptr(), w, h, row, q as f32, &mut o),
+            (Some(q), _) => libwebp_sys::WebPEncodeRGB(px.as_ptr(), w, h, row, q as f32, &mut o),
+            (None, 4) => libwebp_sys::WebPEncodeLosslessRGBA(px.as_ptr(), w, h, row, &mut o),
+            (None, _) => libwebp_sys::WebPEncodeLosslessRGB(px.as_ptr(), w, h, row, &mut o),
+        };
         if n == 0 || o.is_null() {
             return None;
         }
@@ -391,7 +467,8 @@ fn write_webp(p: &Pixels, quality: u8, icc: Option<&[u8]>) -> Option<Vec<u8>> {
     Some(o)
 }
 
-pub(crate) fn write_png(p: &Pixels, colors: usize, icc: Option<&[u8]>) -> Option<Vec<u8>> {
+/// Photos hardly get smaller with more effort, so those are written quickly
+pub(crate) fn write_png(p: &Pixels, colors: usize, icc: Option<&[u8]>, quick: bool) -> Option<Vec<u8>> {
     let mut o = vec![];
     let mut i = png::Info::with_size(p.w, p.h);
     i.icc_profile = icc.map(|b| Cow::Owned(b.to_vec()));
@@ -414,6 +491,10 @@ pub(crate) fn write_png(p: &Pixels, colors: usize, icc: Option<&[u8]>) -> Option
         w.write_image_data(reduced.as_ref().map_or(&p.data, |k| &k.1)).ok()?;
     }
     let mut ops = oxipng::Options::from_preset(if p.data.len() > 3_000_000 { 1 } else { 2 });
+    if quick {
+        ops.filters = [oxipng::FilterStrategy::Bigrams].into_iter().collect();
+        ops.deflater = oxipng::Deflater::Libdeflater { compression: 7 };
+    }
     ops.strip = oxipng::StripChunks::Safe;
     Some(oxipng::optimize_from_memory(&o, &ops).unwrap_or(o))
 }
@@ -472,7 +553,7 @@ mod tests {
     }
     #[test]
     fn png_photo_becomes_jpg_and_limit_is_met() {
-        let f = Photo::open(write_png(&example(3), 0, None).unwrap()).unwrap();
+        let f = Photo::open(write_png(&example(3), 0, None, false).unwrap()).unwrap();
         assert_eq!(f.result, Format::Jpg);
         let cancel = IDLE;
         let h = f.compress(Mode::Limit(40_000), &Control { progress: &|_| {}, cancel: &cancel }).unwrap();
@@ -480,12 +561,41 @@ mod tests {
     }
     #[test]
     fn transparent_stays_png_and_webp_keeps_profile() {
-        let f = Photo::open(write_png(&example(4), 0, None).unwrap()).unwrap();
+        let f = Photo::open(write_png(&example(4), 0, None, false).unwrap()).unwrap();
         assert_eq!(f.result, Format::Png);
         let cancel = IDLE;
         let h = f.compress(Mode::Small, &Control { progress: &|_| {}, cancel: &cancel }).unwrap();
         assert_eq!(Photo::open(h.data).unwrap().px.channels, 4);
-        let w = Photo::open(write_webp(&example(4), 80, Some(b"profile")).unwrap()).unwrap();
+        let w = Photo::open(write_webp(&example(4), Some(80), Some(b"profile")).unwrap()).unwrap();
         assert_eq!((w.px.channels, w.icc.as_deref()), (4, Some(b"profile".as_slice())));
+    }
+    #[test]
+    fn heic_is_upright_without_metadata_and_can_be_converted() {
+        let b = include_bytes!("sample.heic").to_vec();
+        let f = Photo::open(b.clone()).unwrap();
+        // Stored as 96 x 64 with a red top left corner, meant to be shown a quarter turn clockwise
+        assert_eq!((f.format, f.result, f.px.w, f.px.h), (Format::Heic, Format::Jpg, 64, 96));
+        for to in [Format::Jpg, Format::Png, Format::Webp] {
+            let d = f.convert(to).unwrap();
+            assert_eq!(Format::detect(&d), Some(to));
+            assert!(!d.windows(5).any(|w| w == b"Robot"));
+            let g = Photo::open(d).unwrap();
+            let at = |x: usize, y: usize| g.px.data[(y * 64 + x) * 3];
+            assert!(g.px.w == 64 && at(50, 10) > 220 && at(10, 10) < 80 && at(50, 80) < 80);
+        }
+        let cancel = IDLE;
+        let k = Control { progress: &|_| {}, cancel: &cancel };
+        let (a, b) = (f.compress(Mode::Limit(500), &k).unwrap(), crate::AnyFile::Later(b).compress(Mode::Limit(500), &k).unwrap());
+        assert_eq!((a.data, a.extension), (b.data, b.extension));
+    }
+    #[test]
+    fn convert_keeps_or_fills_transparency() {
+        let f = Photo::open(write_png(&example(4), 0, None, false).unwrap()).unwrap();
+        // Logos stay exactly the same in WebP, except for colors under fully transparent pixels
+        let g = Photo::open(f.convert(Format::Webp).unwrap()).unwrap();
+        assert!(f.px.data.chunks_exact(4).zip(g.px.data.chunks_exact(4)).all(|(a, b)| a == b || a[3] == 0 && b[3] == 0));
+        assert!(Photo::open(f.convert(Format::Jpg).unwrap()).unwrap().px.data[..3].iter().all(|&v| v > 250));
+        let wide = Photo::open(write_png(&Pixels { w: 17_000, h: 2, channels: 3, data: vec![9; 102_000] }, 0, None, false).unwrap()).unwrap();
+        assert!(matches!(wide.convert(Format::Webp), Err(EngineError::TooLarge)));
     }
 }

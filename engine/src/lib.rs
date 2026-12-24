@@ -1,4 +1,4 @@
-//! Compresses, merges and splits PDFs, compresses images, and turns images into a PDF, on the user's own computer. In a PDF only the images shrink; text and lines are untouched.
+//! Compresses, merges and splits PDFs, compresses and converts images, and turns images into a PDF, on the user's own computer. In a PDF only the images shrink; text and lines are untouched.
 mod photo;
 mod merge;
 mod pixels;
@@ -61,6 +61,8 @@ pub enum EngineError {
     Damaged(String),
     /// Animated images are not supported yet
     Animated,
+    /// WebP cannot be larger than 16383 pixels on a side
+    TooLarge,
     Cancelled,
 }
 
@@ -98,6 +100,8 @@ pub struct Outcome {
 pub enum AnyFile {
     Pdf(Document),
     Image(Photo),
+    /// An image that is opened again when needed, because many open photos would fill the memory
+    Later(Vec<u8>),
 }
 
 impl AnyFile {
@@ -111,6 +115,7 @@ impl AnyFile {
         match self {
             AnyFile::Pdf(d) => d.size(),
             AnyFile::Image(f) => f.size(),
+            AnyFile::Later(b) => b.len(),
         }
     }
     pub fn signed(&self) -> bool {
@@ -120,12 +125,15 @@ impl AnyFile {
         match self {
             AnyFile::Pdf(d) => d.estimate(m, cancel),
             AnyFile::Image(f) => f.estimate(m, cancel),
+            AnyFile::Later(_) if cancel.load(std::sync::atomic::Ordering::Relaxed) => Err(EngineError::Cancelled),
+            AnyFile::Later(b) => Photo::open(b.clone())?.estimate(m, cancel),
         }
     }
     pub fn compress(&self, m: Mode, k: &Control) -> Result<Outcome, EngineError> {
         match self {
             AnyFile::Pdf(d) => d.compress(m, k),
             AnyFile::Image(f) => f.compress(m, k),
+            AnyFile::Later(b) => Photo::open(b.clone())?.compress(m, k),
         }
     }
 }

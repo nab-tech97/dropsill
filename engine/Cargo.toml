@@ -3,7 +3,7 @@ name = "engine"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "File engine: compresses, merges and splits PDFs, compresses images and turns them into a PDF without internet"
+description = "File engine: compresses, merges and splits PDFs, compresses and converts images and turns them into a PDF without internet"
 
 [dependencies]
 qpdf = { version = "0.3", features = ["vendored"] }
@@ -20,5 +20,8 @@ png = "0.18"
 oxipng = { version = "10", default-features = false, features = ["parallel"] }
 exoquant = "0.2"
 image-webp = "0.2"
+# Reads HEIC; writing it is left out on purpose
+heifer = { version = "1.9", default-features = false, features = ["heic"] }
+heifer-isobmff = "1.9"
 # Only for writing; untrusted files are read with image-webp, which is pure Rust
 libwebp-sys = "0.14"

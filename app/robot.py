@@ -56,7 +56,7 @@ def window():
         time.sleep(.3)
     U.ShowWindow(h, 9); [U.SetWindowPos(W.HWND(h), W.HWND(z), 40, 40, 560, 560, 0x10) for z in (-1, -2)]; time.sleep(.5); return Desktop(backend='uia').window(handle=h)
 def item(n):
-    w = window(); i = next(i for i in w.descendants(control_type='ListItem') if i.window_text().lower() in (n, n.rsplit('.', 1)[0])); r = i.rectangle(); return (r.left+r.right)//2, (r.top+r.bottom)//2
+    w = window(); i = next(i for i in w.descendants(control_type='ListItem') if i.window_text().lower() in (n.lower(), n.lower().rsplit('.', 1)[0])); r = i.rectangle(); return (r.left+r.right)//2, (r.top+r.bottom)//2
 def dragging():
     """Is Windows itself showing a drag image? Does not depend on the widget."""
     h = None
@@ -341,9 +341,10 @@ def films():
         out = p[0]+int(150*K), area('panel', d)[1]+int(150*K); move(*out, 14); time.sleep(.3); press(); move(out[0]-80, out[1]+10, 8); move(760, 700, 36); time.sleep(.5); release(); time.sleep(1.8)
     shut()
 [U.ShowWindow(W.HWND(x.handle), 0) for c in ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS') for x in Desktop(backend='win32').windows(class_name=c)]
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced') as h: [winreg.SetValueEx(h, n, 0, winreg.REG_DWORD, v) for n, v in (('HideIcons', 1), ('HideFileExt', 0), ('ShowTaskViewButton', 0))]
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced') as h: [winreg.SetValueEx(h, n, 0, winreg.REG_DWORD, v) for n, v in (('HideIcons', 1), ('HideFileExt', 0), ('IconsOnly', 0), ('ShowTaskViewButton', 0))]
 resolution(1920, 1080); scale(150); subprocess.run(['taskkill', '/f', '/im', 'explorer.exe']); time.sleep(3)
 if not U.FindWindowW('Progman', None): subprocess.Popen('explorer.exe'); time.sleep(6)
+[U.PostMessageW(W.HWND(x.handle), 0x10, 0, 0) for x in Desktop(backend='win32').windows(class_name='#32770')]
 look(True); app = subprocess.Popen([EXE]); area('panel', timeout=90); time.sleep(1.5); full('dark_welcome'); shut()
 def step(f, *a):
     try: f(*a)

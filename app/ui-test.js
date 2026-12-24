@@ -1,10 +1,10 @@
 // Tests the interface in Chromium with a fake bridge: node ui-test.js OUTDIR
 const { chromium } = require('playwright'), path = require('path'), OUT = process.argv[2];
 (async () => {
-  const b = await chromium.launch(); let failures = 0;
+  const b = await chromium.launch(), newPage = b.newPage.bind(b); let failures = 0;
   const check = (n, ok, x = '') => { if (!ok) failures++; console.log(ok ? 'PASS' : 'FAIL', n, x); };
   await Promise.all(['dark', 'light'].map(async theme => {
-    const p = await b.newPage({ viewport: { width: 384, height: 560 }, deviceScaleFactor: 2, colorScheme: theme });
+    const p = await newPage({ viewport: { width: 384, height: 560 }, deviceScaleFactor: 2, colorScheme: theme }); p.setDefaultTimeout(5000);
     p.on('pageerror', e => check('page error', false, e.message));
     await p.addInitScript(() => {
       const L = {}; window.P = []; window.send = (n, d) => L[n]({ payload: d }); window.answer = {};
@@ -96,14 +96,25 @@ const { chromium } = require('playwright'), path = require('path'), OUT = proces
     await click('[data-action=redo]'); await click('[data-action=each]'); await click('[data-action=splitNow]'); await k(() => finish({ status: 'result', after: 1.2e6, before: 8.4e6, pages: 3, file: ['Cover-letter pages 2-4.pdf'] })); await shot('48-result-split'); await click('.close');
     await k(() => { answer.leaves = { pages: 1 }; }); await k(s => send('picked', s), S); await click('[data-mode=split]'); await p.waitForTimeout(100); await shot('49-single'); check('a single page is explained', (await p.innerText('#content')).includes('just one page')); await click('.close');
     await k(() => { answer.leaves = { pages: 5000 }; }); await k(s => send('picked', s), S); const t0 = Date.now(); await click('[data-mode=split]'); await p.waitForSelector('.leaf'); await p.fill('#numbers', '4000-5000'); check('5000 pages stay quick', Date.now() - t0 < 2500 && await go() === 'Extract 1001 pages', Date.now() - t0 + ' ms'); await click('.close');
+    // Images to PDF
+    await k(g => { answer.open = async a => ({ n: a.paths.length, name: 'IMG_2041', total: 5.2e6, kind: 'image', mini: g, ready: true }); answer.list = async a => a.paths.map(j => ({ path: j, name: j.split('\\').pop().replace(/\.\w+$/, ''), ...(j.includes('moving') ? { error: 'animated' } : { size: 2.4e6, mini: g }) })); answer.album = () => new Promise(r => { window.finish = r; }); }, image);
+    const G = ['C:\\a\\IMG_2050.jpg', 'C:\\a\\IMG_2041.jpg', 'C:\\a\\Scan 3.png'], I = { ...S, paths: G, name: 'IMG_2050', kind: 'image', total: 7.2e6 };
+    await k(s => send('drag-start', s), I); await dd('over', 350, 280); await p.waitForTimeout(250); const u = await p.locator('[data-mode=album]').boundingBox(); await dd('over', u.x + 60, u.y + 20); await shot('50-pick-images'); check('PDF box is highlighted', await p.locator('.box.active').getAttribute('data-mode') === 'album');
+    await dd('drop', u.x + 60, u.y + 20); await k(() => send('drag-done')); await shot('51-images'); check('images listed by name', (await name()).join() === 'IMG_2041,IMG_2050,Scan 3', (await name()).join());
+    await p.focus('.row[data-i="0"]'); await p.keyboard.press('ArrowDown'); await k(j => send('drag-add', { paths: j }), ['C:\\b\\x.pdf']); await dd('drop', 250, 300); check('PDFs stay out of the image list', (await name()).length === 3);
+    await k(j => send('drag-add', { paths: j }), ['C:\\b\\moving.png', 'C:\\b\\ID card.webp']); await dd('drop', 250, 300); await k(() => send('drag-done')); await p.waitForTimeout(600); await shot('52-images-added'); check('animated image is named', (await p.innerText('#content')).includes('moving was skipped because it is animated') && (await name()).length === 4);
+    await click('[data-action=a4]'); await shot('53-fit'); await click('[data-action=mergeNow]'); await shot('54-making'); check('order and page size are sent', await k(() => { const a = P.filter(x => x[0] === 'album').at(-1)[1]; return a.a4 === false && a.paths.map(s => s.split('\\').pop().split('.')[0]).join(); }) === 'IMG_2050,IMG_2041,Scan 3,ID card');
+    await k(() => finish({ status: 'result', after: 7.2e6, before: 7.2e6, pages: 4, file: ['IMG_2050 images.pdf'] })); await shot('55-images-result'); check('result counts the images', (await p.innerText('#content')).includes('from 4 images')); await click('[data-action=redo]'); check('Redo goes back to the images', (await name()).length === 4); await click('[data-action=a4]');
+    for (let i = 0; i < 4; i++) { await p.hover('.row[data-i="0"]'); await click('[data-remove="0"]'); } check('empty list: button waits', await p.isDisabled('[data-action=mergeNow]') && (await p.innerText('[data-action=mergeNow]')) === 'Add an image'); await click('.close');
+    await k(s => send('picked', { ...s, paths: s.paths.slice(0, 1) }), I); await click('[data-mode=album]'); await p.waitForTimeout(60); await shot('56-one-image'); check('one image is enough', !await p.isDisabled('[data-action=mergeNow]')); await click('.close');
     // Every screen in both languages: nothing may stick out, and the panel must fit the window
     for (const lang of ['id', 'en']) {
       await k(s => send('picked', s), S); await k(l => send('language', l), lang);
       const bad = await k(g => {
         const out = [], result = { before: 184.4e6, after: 162.3e6, file: ['a.pdf', 'b.pdf'], sample: g, suggestion: 164e6, note: say.skippedMany(12) + ' ' + say.noSmaller, changed: true };
         for (const kind of ['pdf', 'image', 'mixed']) for (const n of [1, 12]) for (const name of Object.keys(SCREENS)) {
-          Object.assign(k, { file: { n, name: 'Cover-letter', total: 184.4e6, kind, signed: true, ready: true }, estimate: { small: 162.3e6, balanced: 164.4e6, sharp: 184e6 }, mode: { mode: 'limit', kb: 160000 }, result, error: say.errors.locked, info: say.skippedLocked('Cover-letter'), split: { pages: 1200, picked: new Set(n > 1 ? [1, 2, 900] : []), each: kind === 'pdf', signed: true, bad: kind === 'mixed', text: '1-2, 900', url: {} },
-            list: Array.from({ length: n }, (_, i) => ({ name: 'File ' + i, pages: 120, signed: true })) });
+          Object.assign(k, { file: { n, name: 'Cover-letter', total: 184.4e6, kind, signed: true, ready: true }, estimate: { small: 162.3e6, balanced: 164.4e6, sharp: 184e6 }, mode: { mode: name === 'merge' && kind === 'image' ? 'album' : 'limit', kb: 160000 }, result, error: say.errors.locked, info: say.skippedLocked('Cover-letter'), split: { pages: 1200, picked: new Set(n > 1 ? [1, 2, 900] : []), each: kind === 'pdf', signed: true, bad: kind === 'mixed', text: '1-2, 900', url: {} },
+            list: Array.from({ length: n }, (_, i) => ({ name: 'File ' + i, pages: 120, size: 184.4e6, mini: g, signed: kind !== 'image' })) });
           show(name);
           for (const e of content.querySelectorAll('button, .title, .dim, label')) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push(`${name} ${kind} ${n}: ${e.textContent.slice(0, 40)}`);
           if (content.scrollWidth > content.clientWidth || panel.offsetHeight > innerHeight - 16) out.push(`${name} ${kind} ${n}: ${content.scrollWidth}x${panel.offsetHeight}`);

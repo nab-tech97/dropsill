@@ -18,6 +18,7 @@ const sheet = (w, h) => `<svg aria-hidden="true" width="26" height="26" viewBox=
 const SLIDERS = '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 8h18M4 18h18"/><circle cx="16" cy="8" r="3" fill="currentColor"/><circle cx="9" cy="18" r="3" fill="currentColor"/></svg>';
 const MERGE = icon('<rect x="4" y="8" width="11" height="12" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3"/>');
 const SPLIT = icon('<rect x="3" y="4" width="8" height="16" rx="2"/><path d="M15 4h2M21 8V6a2 2 0 0 0-2-2M21 12v0M21 16v2a2 2 0 0 1-2 2M15 20h2"/>');
+const TOPDF = icon('<path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M13 3v4a2 2 0 0 0 2 2h4M8 18l3-4 2 2.500 1.500-1.500L16 18z"/>');
 const TICK = icon('<path d="M5 12.500l4.500 4.500L19 7.500"/>', 12, 3);
 const GRIP = `<svg aria-hidden="true" width="12" height="18" viewBox="0 0 12 18" fill="currentColor">${[3, 9, 15].map(y => `<circle cx="3" cy="${y}" r="1.5"/><circle cx="9" cy="${y}" r="1.5"/>`).join('')}</svg>`;
 const LEVELS = [['small', sheet(6, 8)], ['balanced', sheet(9, 12)], ['sharp', sheet(13, 17)], ['limit', SLIDERS]];
@@ -39,7 +40,7 @@ function blank() {
 let turn = 0, pending = 0, openTurn = 0;
 
 const isImage = () => k.file.kind === 'image';
-const badge = () => k.file.mini ? `<span class="mini" role="img" aria-label="${say.image}" style="background-image:url(${k.file.mini})"></span>` : k.file.kind === 'pdf' ? PDF : IMAGE;
+const badge = () => k.list || k.split ? PDF : k.file.mini ? `<span class="mini" role="img" aria-label="${say.image}" style="background-image:url(${k.file.mini})"></span>` : k.file.kind === 'pdf' ? PDF : IMAGE;
 const heading = () => k.file.n > 1 ? say.count(k.file.n, k.file.kind) : esc(k.file.name);
 const header = () => `<div class="head">${badge()}<div><span class="name">${heading()}</span><span class="dim">${sizeText(k.file.total)}</span></div></div>`;
 
@@ -52,15 +53,16 @@ const SCREENS = {
       return `<button class="box ${(k.highlight ?? 'balanced') === m ? 'active' : ''}" data-mode="${m}">${i}<span><b>${say.levels[m]}</b><small>${s}</small></span></button>`;
     }).join('');
     const low = (m, i, t, c = '') => `<button class="box low ${c} ${k.highlight === m ? 'active' : ''}" data-mode="${m}">${i}<b>${t}</b></button>`;
-    const merge = k.file.kind !== 'pdf' ? '' : k.file.n > 1 ? low('merge', MERGE, say.mergeAll, 'wide') : low('merge', MERGE, say.merge) + low('split', SPLIT, say.split);
+    const merge = isImage() ? low('album', TOPDF, k.file.n > 1 ? say.allToPdf : say.toPdf, 'wide') : k.file.kind !== 'pdf' ? '' : k.file.n > 1 ? low('merge', MERGE, say.mergeAll, 'wide') : low('merge', MERGE, say.merge) + low('split', SPLIT, say.split);
     return header() + `<div class="pair">${boxes}${merge}</div>` + (k.file.signed ? `<span class="dim">${say.signedShrink}</span>` : '');
   },
   merge() {
-    const d = k.list, n = d.length, signed = d.some(f => f.signed);
-    const rows = d.map((f, i) => `<li class="row" data-i="${i}" tabindex="0" aria-label="${esc(say.rowLabel(f.name, f.pages, i + 1, n))}">${GRIP}${SMALL_PAPER}<span class="name">${esc(f.name)}</span><span class="pages">${say.pages(f.pages)}</span><button data-remove="${i}" aria-label="${esc(say.removeFile(f.name))}">${CROSS}</button></li>`).join('');
-    return `<div class="title">${say.mergeTitle(n)}</div><div class="stack tight">${n ? `<ol class="list ${k.info || signed ? 'short' : ''}">${rows}</ol>` : ''}<button class="dropzone" data-action="pickfile">${k.reading ? say.reading : say.dropMore}</button></div>
+    const d = k.list, n = d.length, signed = d.some(f => f.signed), album = k.mode.mode === 'album', ready = n > (album ? 0 : 1);
+    const rows = d.map((f, i) => `<li class="row" data-i="${i}" tabindex="0" aria-label="${esc(album ? say.imageLabel(f.name, i + 1, n) : say.rowLabel(f.name, f.pages, i + 1, n))}">${GRIP}${album ? `<span class="thumb" style="background-image:url(${f.mini})"></span>` : SMALL_PAPER}<span class="name">${esc(f.name)}</span><span class="pages">${album ? sizeText(f.size) : say.pages(f.pages)}</span><button data-remove="${i}" aria-label="${esc(say.removeFile(f.name))}">${CROSS}</button></li>`).join('');
+    return `<div class="title">${album ? say.albumTitle(n) : say.mergeTitle(n)}</div><div class="stack tight">${n ? `<ol class="list ${k.info || signed ? 'short' : ''}">${rows}</ol>` : ''}<button class="dropzone" data-action="pickfile">${k.reading ? say.reading : album ? say.dropImages : say.dropMore}</button></div>
       ${k.info ? `<span class="dim">${esc(k.info)}</span>` : ''}${signed ? `<span class="dim">${say.signedMerge}</span>` : ''}
-      <button class="primary" data-action="mergeNow" ${n < 2 ? 'disabled' : ''}>${n < 2 ? say.addFirst : say.mergeNow}</button>`;
+      ${album ? `<div class="toggle"><span id="la">${say.a4}</span><button role="switch" aria-labelledby="la" aria-checked="${a4}" data-action="a4"></button></div>` : ''}
+      <button class="primary" data-action="mergeNow" ${ready ? '' : 'disabled'}>${album ? ready ? say.makePdf : say.addImage : ready ? say.mergeNow : say.addFirst}</button>`;
   },
   split() {
     const d = k.split, head = `<div class="head">${PDF}<div><span class="name">${esc(k.file.name)}</span><span class="dim">${d.pages ? say.allPages(d.pages) : say.reading}</span></div></div>`;
@@ -80,12 +82,12 @@ const SCREENS = {
   working() {
     const m = k.mode.mode;
     return `<div><div class="ring"><svg width="124" height="124" role="img" aria-label="${say.progress}"><circle cx="62" cy="62" r="52"/><circle class="bar" cx="62" cy="62" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg><span>0%</span></div>
-      <div class="center dim" style="padding-top:14px;font-size:14px">${m === 'merge' ? say.merging(k.list?.length) : m === 'split' ? say.extracting(chosen().length) : m === 'limit' ? say.shrinkingTo(sizeText(k.mode.kb * 1000)) : say.shrinking[m]}</div></div>
+      <div class="center dim" style="padding-top:14px;font-size:14px">${m === 'merge' ? say.merging(k.list?.length) : m === 'album' ? say.makingPdf : m === 'split' ? say.extracting(chosen().length) : m === 'limit' ? say.shrinkingTo(sizeText(k.mode.kb * 1000)) : say.shrinking[m]}</div></div>
       <button class="secondary" data-action="cancel">${say.cancel}</button>`;
   },
   result() {
     const h = k.result, [a, s] = size(h.after), t = `${a} ${s}`;
-    const from = h.folder ? say.onePageEach(t) : k.split ? say.takenFrom(esc(k.file.name), t) : h.pages ? say.mergedInto(k.list?.length, t) : say.fromSize(sizeText(h.before));
+    const from = h.folder ? say.onePageEach(t) : k.split ? say.takenFrom(esc(k.file.name), t) : h.pages ? (k.mode.mode === 'album' ? say.fromImages : say.mergedInto)(k.list?.length, t) : say.fromSize(sizeText(h.before));
     return `<div class="center"><div class="figure"><b>${h.pages ?? a}</b>${h.folder ? say.fileWord : h.pages ? say.pageWord(h.pages) : s}</div><span class="dim name" style="font-size:14px;font-weight:400;max-width:100%">${from}</span></div>
       <button class="out" id="out">${badge()}<div><b>${say.dragOut}</b><small>${h.folder ? esc(h.folder) : h.file.length > 1 ? say.count(h.file.length) : esc(h.file[0])}</small></div></button>
       ${h.note ? `<span class="dim">${esc(h.note)}</span>` : ''}
@@ -185,28 +187,30 @@ async function start(mode) {
   } catch (e) { if (g === turn && e !== 'cancel') error(e); }
 }
 const showError = () => show('error');
-function pickMode(m) { m === 'merge' ? openList() : m === 'split' ? openSplit() : m === 'limit' ? show('limit') : start({ mode: m }); }
+function pickMode(m) { m === 'merge' || m === 'album' ? openList(m) : m === 'split' ? openSplit() : m === 'limit' ? show('limit') : start({ mode: m }); }
 
-// ---------- Merge PDFs ----------
+// ---------- Merge PDFs, or put images in a PDF ----------
+let a4 = true;
+const fits = f => /\.pdf$/i.test(f) === (k.mode.mode === 'merge');
 const sorted = v => [...v].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-function openList() {
+function openList(mode) {
   if (k.error && k.file.n === 1) return showError();
   turn++; openTurn = 0;
-  Object.assign(k, { list: [], error: null, mode: { mode: 'merge' } });
+  Object.assign(k, { list: [], error: null, mode: { mode } });
   return addFiles(k.paths);
 }
 /** New files always go to the bottom; files that cannot be used are named */
 async function addFiles(paths) {
-  const pdf = sorted(paths.filter(p => /\.pdf$/i.test(p))), g = turn;
-  if (!pdf.length) return;
+  const usable = sorted(paths.filter(fits)), g = turn;
+  if (!usable.length) return;
   k.reading = (k.reading ?? 0) + 1; k.info = '';
   show('merge');
   try {
-    const v = await call('list', { paths: pdf });
+    const v = await call('list', { paths: usable });
     if (g !== turn) return;
     const bad = v.filter(f => f.error);
     k.list.push(...v.filter(f => !f.error));
-    if (bad.length) k.info = bad.length > 1 ? say.skippedMany(bad.length) : bad[0].error === 'locked' ? say.skippedLocked(bad[0].name) : say.skippedDamaged(bad[0].name);
+    if (bad.length) k.info = bad.length > 1 ? say.skippedMany(bad.length) : bad[0].error === 'locked' ? say.skippedLocked(bad[0].name) : bad[0].error === 'animated' ? say.skippedAnimated(bad[0].name) : say.skippedDamaged(bad[0].name);
   } catch (e) { if (g === turn) k.info = say.cannotRead; }
   if (g !== turn) return;
   k.reading--;
@@ -218,7 +222,8 @@ async function mergeNow() {
   const g = turn;
   show('working');
   try {
-    const h = await call('merge', { paths: k.list.map(f => f.path) });
+    const paths = k.list.map(f => f.path);
+    const h = await (k.mode.mode === 'album' ? call('album', { paths, a4 }) : call('merge', { paths }));
     if (g !== turn) return;
     k.result = h;
     show('result');
@@ -440,6 +445,7 @@ content.addEventListener('click', async e => {
     case 'close': return hide();
     case 'cancel': turn++; call('cancel'); k.waiting = null; if (k.list) return show('merge'); if (k.split) return show('split'); return k.file.ready ? show('pick') : hide();
     case 'mergeNow': return mergeNow();
+    case 'a4': a4 = !a4; return b.setAttribute('aria-checked', a4);
     case 'splitNow': return splitNow();
     case 'each': k.split.each = !k.split.each; return refreshSplit();
     case 'redo': k.result = null; return show(k.list ? 'merge' : k.split ? 'split' : 'pick');
@@ -496,7 +502,7 @@ T.event.listen('drag-move', drag);
 // The merge list is open: new files are added and the list is not lost
 T.event.listen('drag-add', ({ payload: p }) => {
   if (k.screen !== 'merge') return;
-  k.add = p.paths.some(f => /\.pdf$/i.test(f)) ? p.paths : null;
+  k.add = p.paths.some(fits) ? p.paths : null;
   if (k.add) { $('.dropzone')?.classList.add('ready'); report(); }
 });
 T.event.listen('add', ({ payload: j }) => { if (k.screen === 'merge') addFiles(j); });

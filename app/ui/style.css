@@ -71,6 +71,7 @@ button{border:0;padding:0;cursor:default}
 .row:focus-visible{outline-offset:-2px}
 .row>svg:first-child{color:var(--dim)}
 .row .name{flex:1;min-width:0;font-size:14px;font-weight:500}
+.thumb{width:32px;height:32px;margin-left:-2px;border-radius:7px;flex-shrink:0;background:#FFF center/cover;box-shadow:0 0 0 1px rgba(17,22,40,.14)}
 .pages{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .row button{display:none;width:28px;height:28px;margin:0 -4px;border-radius:14px;background:none;color:var(--dim);align-items:center;justify-content:center}
 .row:hover button,.row:focus-within button{display:flex}

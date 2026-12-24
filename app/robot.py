@@ -159,6 +159,20 @@ def test_split():
     p = open_split('79_again'); click(p[0]+p[2]-41, p[1]+p[3]-98); time.sleep(.4); snap('79b_each'); d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); f = wait_for(r'SAVED (.+)', d); time.sleep(.7); snap('79c_each_result', True); v = sorted(Path(f.strip()).glob('*')) if f else []
     check('One file per page goes into a new folder', [a.name for a in v] == [f'report page {i}.pdf' for i in range(1, 5)] and [widths(a) for a in v] == [[590], [591], [592], [593]], str([a.name for a in v]))
     check('The split original is unchanged', (F/'report.pdf').read_bytes() == before); close_panel()
+def test_album():
+    F = WORK.parent/'album-test'; F.mkdir(exist_ok=True); [x.unlink() for x in F.iterdir()]; base = Image.effect_mandelbrot((1000, 800), (-2.2, -1.2, 0.8, 1.2), 90); base = Image.merge('RGB', (base, base.rotate(180), base.transpose(0)))
+    e = Image.Exif(); e[0x0112] = 6; e.get_ifd(0x8825).update({1: 'S', 2: (6.0, 12.0, 0.0), 3: 'E', 4: (106.0, 49.0, 0.0)}); base.resize((800, 600)).save(F/'a photo.jpg', quality=92, exif=e); base.resize((1000, 500)).save(F/'b wide.png'); base.resize((400, 400)).save(F/'c square.webp')
+    for x in Desktop(backend='uia').windows(class_name='CabinetWClass'): U.PostMessageW(W.HWND(x.handle), 0x10, 0, 0)
+    time.sleep(2); subprocess.Popen(['explorer.exe', str(F)]); time.sleep(4)
+    def about(f): r = PdfReader(f); return [(round(h.mediabox.width), round(h.mediabox.height), h['/Resources']['/XObject']['/I']['/Width']) for h in r.pages]
+    x = [item(n) for n in ('a photo.jpg', 'b wide.png', 'c square.webp')]; click(*x[0]); U.keybd_event(17, 0, 0, 0); click(*x[1]); click(*x[2]); time.sleep(.9); d = len(log_text()); move(x[2][0]+2, x[2][1], 3); press(); U.keybd_event(17, 0, 2, 0); move(x[2][0]+80, x[2][1]+30, 14)
+    p = to_panel(d); time.sleep(.6); move(p[0]+150, p[1]+p[3]-46, 12); time.sleep(.25); snap('90_album_pick'); d = len(log_text()); release(); time.sleep(1.5); p = area('panel', d); snap('91_images')
+    move(p[0]+40, p[1]+88+120, 10); press(); move(p[0]+42, p[1]+84, 20); time.sleep(.3); release(); time.sleep(.4); snap('92_images_moved')
+    d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); f = wait_for(r'SAVED (.+)', d); time.sleep(.7); snap('93_album_result'); f = Path(f.strip()) if f else None; v = about(f) if f else []
+    check('Three images become one A4 PDF in the dragged order', v == [(595, 842, 400), (595, 842, 800), (842, 595, 1000)] and f.name == 'c square images.pdf', f'{f and f.name} {v}')
+    raw = f.read_bytes() if f else b'Exif'; check('Location data stays out of the PDF', b'Exif' not in raw and b'GPS' not in raw); close_panel()
+    p = to_panel(pick_up('a photo.jpg')); move(p[0]+150, p[1]+p[3]-46, 12); d = len(log_text()); release(); time.sleep(1.5); p = area('panel', d); click(p[0]+p[2]-41, p[1]+p[3]-98); time.sleep(.4); snap('94_fit'); d = len(log_text()); click(p[0]+150, p[1]+p[3]-44); f = wait_for(r'SAVED (.+)', d); time.sleep(.5); snap('95_fit_result'); f = Path(f.strip()) if f else None; v = about(f) if f else []
+    check('One image, page as large as the image', v == [(450, 600, 800)] and f.name == 'a photo.pdf', f'{f and f.name} {v}'); close_panel()
 def test_idle():
     ps = [q for p in widget_pids() for q in [psutil.Process(p), *psutil.Process(p).children(recursive=True)]]; [q.cpu_percent() for q in ps]; time.sleep(6)
     c = sum(q.cpu_percent() for q in ps); core = psutil.Process(min(widget_pids())); m = sum(q.memory_info().private for q in ps)/1e6
@@ -199,7 +213,7 @@ b = run(test_main, True)
 if b: run(test_drag_out, b)
 for f in (test_not_a_pdf, test_esc, test_move, test_limit): run(f)
 run(test_error, 'locked.pdf', 'locked'); run(test_error, 'damaged.pdf', 'damaged')
-theme(False); run(test_main, False); run(close_panel); run(test_many); run(test_images); run(test_merge); run(test_split); run(test_idle); run(test_language)
+theme(False); run(test_main, False); run(close_panel); run(test_many); run(test_images); run(test_merge); run(test_split); run(test_album); run(test_idle); run(test_language)
 check('The program never stopped', app.poll() is None, str(app.poll())); app.terminate(); print('LOG', log_text()[-3000:])
 for f in sorted(RESULTS.glob('*.png')):
     im = Image.open(f); q = 60 if im.width > 500 else 88; b = io.BytesIO(); im.save(b, 'JPEG', quality=q); print(f'IMAGE {f.stem} {base64.b64encode(b.getvalue()).decode()}', flush=True)

@@ -1,5 +1,5 @@
 //! Command line tool to test the engine: engine merge out.pdf a.pdf b.pdf ..., engine split in.pdf out.pdf 1 2 5,
-//! engine preview in.pdf outdir, or engine in out <small|balanced|sharp|KB>
+//! engine album out.pdf <a4|fit> a.jpg b.png ..., engine preview in.pdf outdir, or engine in out <small|balanced|sharp|KB>
 use engine::{AnyFile, Control, Mode};
 use std::{sync::atomic::AtomicBool, time::Instant};
 
@@ -16,6 +16,17 @@ fn main() {
             Err(e) => println!("ERROR|{e:?}"),
         }
         return;
+    }
+    if a[1] == "album" {
+        let b: Vec<_> = a[4..].iter().map(|p| engine::Part { name: String::new(), data: std::fs::read(p).unwrap() }).collect();
+        let (t, cancel) = (Instant::now(), AtomicBool::new(false));
+        return match engine::images_to_pdf(&b, a[3] == "a4", &Control { progress: &|_| {}, cancel: &cancel }) {
+            Ok(d) => {
+                println!("Done|{} bytes|{} ms", d.len(), t.elapsed().as_millis());
+                std::fs::write(&a[2], d).unwrap()
+            }
+            Err(e) => println!("ERROR|{e:?}"),
+        };
     }
     if a[1] == "split" {
         let pages: Vec<usize> = a[4..].iter().map(|n| n.parse::<usize>().unwrap() - 1).collect();

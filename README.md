@@ -2,7 +2,7 @@
 
 Drag a PDF or image to the right edge of the screen, choose a level, take the result. Everything is processed on your own computer, without internet.
 
-> Still in development. What works so far on Windows: compressing PDFs, compressing images (JPG, PNG, WebP), merging PDFs and splitting PDFs.
+> Still in development. What works so far on Windows: compressing PDFs, compressing images (JPG, PNG, WebP), merging PDFs, splitting PDFs and turning images into a PDF.
 
 ## How to use it
 
@@ -18,6 +18,8 @@ To merge, drop your PDFs on the Merge box, drag the rows into the right order an
 
 To split, drop one PDF on the Split box, then click the pages you want or type them, for example 1-3, 8. You get one PDF with those pages, or one file per page in a new folder. The text and images of the other pages are left out of the copy, so it is safe to share.
 
+To turn images into a PDF, drop them on the Make a PDF box, drag them into the right order and click Make PDF. Pages are A4, or as large as the image when you switch A4 off. JPG and PNG images go in without losing quality.
+
 For images, location and camera data stay out of the copy. Photos stored as PNG are saved as JPG, which is much smaller. Logos, screenshots with text and transparent images stay PNG.
 
 The app is in English. To use it in Indonesian, right-click the tray icon and choose Language, then Bahasa Indonesia.
@@ -26,7 +28,7 @@ The app is in English. To use it in Indonesian, right-click the tray icon and ch
 
 | Folder | Content |
 |---|---|
-| `engine/` | The compression, merge and split engine (Rust), also usable on other systems |
+| `engine/` | The compression, merge, split and image to PDF engine (Rust), also usable on other systems |
 | `app/` | The Windows app (Tauri) and its test robot |
 | `experiments/` | Early experiments behind the design |
 

@@ -41,8 +41,8 @@ pub struct Photo {
     pub format: Format,
     /// Format of the copy. A PNG that holds a photo is saved as JPG.
     pub result: Format,
-    px: Pixels,
-    icc: Option<Vec<u8>>,
+    pub(crate) px: Pixels,
+    pub(crate) icc: Option<Vec<u8>>,
     /// Results per level from the estimates, so the work is not done twice
     cache: Mutex<[Option<Vec<u8>>; 3]>,
 }
@@ -276,7 +276,7 @@ fn open_webp(b: &[u8]) -> Opened {
 }
 
 /// Photo orientation (1 to 8) from the EXIF data
-fn orientation(e: &[u8]) -> Option<u8> {
+pub(crate) fn orientation(e: &[u8]) -> Option<u8> {
     let e = e.strip_prefix(b"Exif\0\0").unwrap_or(e);
     let little = match e.get(..2)? {
         b"II" => true,
@@ -321,7 +321,7 @@ fn drop_opaque_alpha(p: Pixels) -> Pixels {
 }
 
 /// Photos have many colors and almost no flat areas; logos and screenshots are the opposite.
-fn looks_like_photo(p: &Pixels) -> bool {
+pub(crate) fn looks_like_photo(p: &Pixels) -> bool {
     let k = p.channels as usize;
     if k == 4 {
         return false;
@@ -391,7 +391,7 @@ fn write_webp(p: &Pixels, quality: u8, icc: Option<&[u8]>) -> Option<Vec<u8>> {
     Some(o)
 }
 
-fn write_png(p: &Pixels, colors: usize, icc: Option<&[u8]>) -> Option<Vec<u8>> {
+pub(crate) fn write_png(p: &Pixels, colors: usize, icc: Option<&[u8]>) -> Option<Vec<u8>> {
     let mut o = vec![];
     let mut i = png::Info::with_size(p.w, p.h);
     i.icc_profile = icc.map(|b| Cow::Owned(b.to_vec()));

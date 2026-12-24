@@ -21,7 +21,7 @@ struct Pending {
     data: Vec<u8>,
 }
 
-/// The merge list is open: dragged or picked files are added to it
+/// The list of PDFs or images is open: dragged or picked files are added to it
 pub static LISTING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
@@ -308,7 +308,7 @@ pub async fn save(app: AppHandle) -> Result<Outcome, String> {
     Ok(Outcome { status: "result", after, before, file, changed: true, suggestion: None, sample: None, note: convert, pages: None, folder: None })
 }
 
-/// Content of the merge list: page count of each PDF, or why it cannot be used
+/// Content of the list: page count of each PDF or a small picture of each image, or why it cannot be used
 #[tauri::command]
 pub async fn list(app: AppHandle, paths: Vec<PathBuf>) -> Result<Vec<Value>, String> {
     app.state::<Desk>().new_cancel(); // stop size estimates that are still running
@@ -317,6 +317,12 @@ pub async fn list(app: AppHandle, paths: Vec<PathBuf>) -> Result<Vec<Value>, Str
             .iter()
             .map(|p| {
                 let name = p.file_stem().unwrap_or_default().to_string_lossy();
+                if extension_of(p) != "pdf" {
+                    return match std::fs::read(p).map_err(|_| "damaged".to_string()).and_then(|b| Ok((b.len(), engine::peek(b, 96).map_err(code)?))) {
+                        Ok((size, mini)) => json!({ "path": p, "name": name, "size": size, "mini": image_url(mini) }),
+                        Err(e) => json!({ "path": p, "name": name, "error": e }),
+                    };
+                }
                 match std::fs::read(p).map_err(|_| "damaged".to_string()).and_then(|b| engine::inspect(&b).map_err(code)) {
                     Ok((n, signed)) => json!({ "path": p, "name": name, "pages": n, "signed": signed }),
                     Err(e) => json!({ "path": p, "name": name, "error": e }),
@@ -329,6 +335,17 @@ pub async fn list(app: AppHandle, paths: Vec<PathBuf>) -> Result<Vec<Value>, Str
 
 #[tauri::command]
 pub async fn merge(app: AppHandle, paths: Vec<PathBuf>) -> Result<Outcome, String> {
+    combine(app, paths, pick("merged", "gabungan"), |parts, k| engine::merge(parts, k)).await
+}
+
+/// Images to one PDF, one image per page
+#[tauri::command]
+pub async fn album(app: AppHandle, paths: Vec<PathBuf>, a4: bool) -> Result<Outcome, String> {
+    let suffix = if paths.len() > 1 { pick("images", "gambar") } else { "" };
+    combine(app, paths, suffix, move |parts, k| engine::images_to_pdf(parts, a4, k)).await
+}
+
+async fn combine(app: AppHandle, paths: Vec<PathBuf>, suffix: &'static str, f: impl Fn(&[engine::Part], &Control) -> Result<Vec<u8>, EngineError> + Send + 'static) -> Result<Outcome, String> {
     let desk = app.state::<Desk>();
     let cancel = desk.new_cancel();
     desk.busy.fetch_add(1, SeqCst);
@@ -342,12 +359,12 @@ pub async fn merge(app: AppHandle, paths: Vec<PathBuf>) -> Result<Outcome, Strin
             parts.push(engine::Part { name: p.file_stem().unwrap_or_default().to_string_lossy().into(), data });
         }
         let advance = |p: f32| drop(a.emit("progress", p));
-        let data = engine::merge(&parts, &Control { progress: &advance, cancel: &cancel }).map_err(code)?;
+        let data = f(&parts, &Control { progress: &advance, cancel: &cancel }).map_err(code)?;
         if cancel.load(SeqCst) {
             return Err("cancel".into());
         }
         let pages = engine::inspect(&data).map_err(code)?.0;
-        let p = write_copy(&a, paths.first().ok_or("damaged")?, pick("merged", "gabungan"), "pdf", &data)?;
+        let p = write_copy(&a, paths.first().ok_or("damaged")?, suffix, "pdf", &data)?;
         Ok((p, data.len(), parts.iter().map(|b| b.data.len()).sum(), pages))
     })
     .await?;
@@ -472,7 +489,8 @@ fn write_copy(app: &AppHandle, original: &Path, suffix: &str, extension: &str, d
     let folder = [original.parent().map(Path::to_path_buf), app.path().download_dir().ok()];
     for f in folder.into_iter().flatten() {
         for i in 1..1000 {
-            let p = f.join(if i == 1 { format!("{name} {suffix}.{extension}") } else { format!("{name} {suffix} ({i}).{extension}") });
+            let name = if suffix.is_empty() { name.to_string() } else { format!("{name} {suffix}") };
+            let p = f.join(if i == 1 { format!("{name}.{extension}") } else { format!("{name} ({i}).{extension}") });
             match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
                 Ok(mut b) => {
                     if std::io::Write::write_all(&mut b, data).is_ok() {

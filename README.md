@@ -20,7 +20,7 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-<p align="center"><img src="docs/images/demo.gif" width="880" alt="A PDF is dragged from Explorer to a tab at the right edge of the screen, dropped on Balanced, and the smaller copy is dragged back out to the folder"></p>
+<p align="center"><img src="docs/images/demo.webp" width="880" alt="A PDF is dragged from Explorer to a tab at the right edge of the screen, dropped on Balanced, and an 895 KB copy of the 8 MB file appears next to it"></p>
 
 Dropsill stays out of sight until you start dragging a PDF or an image. Then a small tab grows out of the right edge of the screen. Drop the file on what you want done, and drag the result wherever it has to go.
 
@@ -36,7 +36,7 @@ Dropsill stays out of sight until you start dragging a PDF or an image. Then a s
 
 ### Compress PDFs and images
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pick-dark.png"><img src="docs/images/pick-light.png" width="400" align="right" alt="Panel with four boxes: Smallest, Balanced, Sharpest and Size limit, each with the expected size"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pick-dark.webp"><img src="docs/images/pick-light.webp" width="340" align="right" alt="Panel with four boxes: Smallest, Balanced, Sharpest and Size limit, each with the expected size"></picture>
 
 Pick **Smallest**, **Balanced** or **Sharpest**, and see the expected size before you choose.
 
@@ -48,7 +48,7 @@ In a PDF only the images are made smaller. Text stays sharp and can still be sel
 
 ### Merge PDFs
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/merge-dark.png"><img src="docs/images/merge-light.png" width="400" align="right" alt="List of three PDFs that can be dragged into the right order"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/merge-dark.webp"><img src="docs/images/merge-light.webp" width="340" align="right" alt="List of three PDFs that can be dragged into the right order"></picture>
 
 Drop several PDFs at once, or add more to the open list. Drag the rows into the right order and click **Merge**.
 
@@ -58,7 +58,7 @@ Links, bookmarks and form fields keep working.
 
 ### Split PDFs
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/split-dark.png"><img src="docs/images/split-light.png" width="400" align="right" alt="Small pictures of the pages, with three pages picked"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/split-dark.webp"><img src="docs/images/split-light.webp" width="340" align="right" alt="Small pictures of the pages, with three pages picked"></picture>
 
 Click the pages you want, or type them, for example `1-3, 8`. You get one PDF with those pages, or one file per page in a new folder.
 
@@ -68,7 +68,7 @@ The text and images of the other pages are left out of the copy, so it is safe t
 
 ### Turn images into a PDF
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/album-dark.png"><img src="docs/images/album-light.png" width="400" align="right" alt="List of five images with small previews and a switch for A4 pages"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/album-dark.webp"><img src="docs/images/album-light.webp" width="340" align="right" alt="List of five images with small previews and a switch for A4 pages"></picture>
 
 One image per page, in the order you choose. Pages are A4, or exactly as large as each image when you switch **A4 pages** off.
 
@@ -78,7 +78,7 @@ JPG and PNG images go in without losing quality.
 
 ### Convert images
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/convert-dark.png"><img src="docs/images/convert-light.png" width="400" align="right" alt="Choice between JPG, PNG and WebP"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/convert-dark.webp"><img src="docs/images/convert-light.webp" width="340" align="right" alt="Choice between JPG, PNG and WebP"></picture>
 
 To **JPG**, **PNG** or **WebP**, one image or dozens at a time, at full size.
 
@@ -102,7 +102,7 @@ Location and camera data are left out of every image Dropsill makes. When you co
 
 There is no download yet. When the first version is out, you will find the installer on the [Releases page](../../releases).
 
-| | |
+| What | Details |
 |---|---|
 | **System** | Windows 10 or 11, 64-bit |
 | **Installer** | About 6.5 MB, no administrator rights needed |
@@ -118,7 +118,7 @@ A Mac version is planned. The part that does the work already runs on other syst
 3. Drop the file on a box.
 4. Drag the result out of the panel to a folder, an email or a website. It is also saved next to the original.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/desktop-dark.png"><img src="docs/images/desktop-light.png" width="880" alt="Windows desktop with a PDF being dragged and the Dropsill tab at the right edge"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/desktop-dark.webp"><img src="docs/images/desktop-light.webp" width="880" alt="Windows desktop with a PDF being dragged and the Dropsill tab at the right edge"></picture>
 
 Good to know:
 
@@ -177,7 +177,7 @@ See if the icon is in the tray, possibly behind the small arrow. The tab only ap
 You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools, and [Node.js](https://nodejs.org).
 
 ```bash
-git clone https://github.com/nab-tech97/dropsill
+git clone https://github.com/nab-tech97/widget-file dropsill
 cd dropsill/app
 npx @tauri-apps/cli@2 build
 ```

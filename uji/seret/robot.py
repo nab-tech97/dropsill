@@ -11,7 +11,7 @@ LOG = SINI/'uji-seret-log.txt'; LOG.unlink(missing_ok=True)
 U = ctypes.windll.user32
 U.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 KERJA = Path(os.environ['USERPROFILE'])/'uji-file'; TUJUAN = KERJA/'tujuan'; TUJUAN.mkdir(parents=True, exist_ok=True)
-for n in 'satu dua tiga empat'.split(): (KERJA/f'{n}.pdf').write_bytes(b'%PDF-1.4 uji')
+for n in 'satu dua tiga p1 p2 p3 p4 p5 p6'.split(): (KERJA/f'{n}.pdf').write_bytes(b'%PDF-1.4 uji')
 MEJA = Path(os.environ['USERPROFILE'])/'Desktop'; MEJA.mkdir(exist_ok=True); (MEJA/'dimeja.pdf').write_bytes(b'%PDF-1.4 uji')
 laporan = []
 
@@ -114,15 +114,16 @@ def l7():
     g = next(i for i in w.descendants(control_type='Image') if 'gambaruji' in i.window_text()); m = seret(tengah(g), '7')
     return True, f'hanya dicatat, kotak muncul: {m}'
 def pindah(n, foto_):
-    w = jendela_file(); m = seret(tengah(item(w, n)), foto_, ke=tengah(item(w, 'tujuan'))); time.sleep(1)
+    w = jendela_file(); item(w, n).select(); time.sleep(.4); m = seret(tengah(item(w, n)), foto_, ke=tengah(item(w, 'tujuan'))); time.sleep(1)
     ok = (TUJUAN/f'{n}.pdf').exists() and not (KERJA/f'{n}.pdf').exists(); return ok, f'file pindah: {ok}, kotak muncul: {m}'
-def l8a():   # pembanding: Edge terbuka, program kita MATI
-    app.terminate(); time.sleep(1); return pindah('tiga', '8a')
-def l8b():   # Edge terbuka, program hidup
-    nyalakan(); return pindah('dua', '8b')
-def l8c():
-    os.system('taskkill /im msedge.exe /f >nul 2>&1'); time.sleep(2); return pindah('empat', '8c')
-def l8d(): return pindah('satu', '8d')
+def gambar_lalu_pindah(n, hidup):
+    """Urutan yang pernah gagal: seret gambar di Edge, lalu langsung pindahkan file di Explorer."""
+    def f():
+        app.terminate(); time.sleep(.7)
+        if hidup: nyalakan()
+        l7(); return pindah(n, f'8_{n}')
+    return f
+def tanpa_edge(): os.system('taskkill /im msedge.exe /f >nul 2>&1'); time.sleep(2); return pindah('p6', '8_p6')
 
 def nyalakan():
     global app
@@ -132,8 +133,8 @@ nyalakan()
 if not U.FindWindowW('Progman', None): subprocess.Popen('explorer.exe'); time.sleep(6)
 subprocess.Popen(['explorer.exe', str(KERJA)]); time.sleep(5); foto('0_awal')
 for a in [(1, 'Seret 1 file', l1), (2, 'Seret 3 file', l2), (3, 'Seret dari Desktop', l3), (4, 'Batal dengan Esc', l4), (5, 'Pilih teks di Edge', l5),
-          ('5b', 'Seret teks terpilih di Edge', l5b), (6, 'Geser jendela', l6), (7, 'Seret gambar web', l7), ('8a', 'Pindah file, program MATI, Edge terbuka (pembanding)', l8a), ('8b', 'Pindah file, program hidup, Edge terbuka', l8b),
-          ('8c', 'Pindah file, program hidup', l8c), ('8d', 'Pindah file, program hidup, ulang', l8d)]: langkah(*a)
+          ('5b', 'Seret teks terpilih di Edge', l5b), (6, 'Geser jendela', l6), (7, 'Seret gambar web', l7), *[(f'8-{n}', f'Pindah file setelah seret gambar, program {"HIDUP" if h else "MATI"}', gambar_lalu_pindah(n, h))
+             for n, h in (('p1', 1), ('p2', 0), ('p3', 1), ('p4', 0), ('p5', 1))], ('8-p6', 'Pindah file tanpa Edge, program HIDUP', tanpa_edge)]: langkah(*a)
 app.terminate()
 teks = f'# Uji seret di {sys.getwindowsversion()}\n\n| No | Uji | Hasil | Keterangan | Catatan program |\n|---|---|---|---|---|\n' + '\n'.join(laporan) + '\n'
 (HASIL/'laporan.md').write_text(teks, 'utf-8'); (HASIL/'log.txt').write_text(isi(), 'utf-8')
